@@ -1,3 +1,5 @@
+![Rumbix: la fiesta se mezcla sola](marca/png/portada-1280.png)
+
 # Rumbix
 
 App de escritorio para Linux, hecha en Rust, que analiza tu música, sugiere qué canción combina mejor
@@ -86,3 +88,7 @@ si no, hace un cruce corto de hasta 4 segundos.
   puede equivocarse por un compás.
 - Al ajustar la velocidad cambia un poco el tono (como un vinilo), máximo un semitono.
 - Sigue a las bandas que aceleran o frenan de a poco. Un cambio brusco de tempo todavía puede desfasarla.
+
+## Marca
+
+Logo, colores, letra y reglas de uso: [`marca/`](marca/README.md).

@@ -7,6 +7,7 @@
   --fondo:#0f1c1e;--panel:#17292b;--alto:#223a3c;--borde:#31504f;
   --texto:#fff1db;--tenue:#a9bdb6;
   --a:#ffb829;--b:#19b8a6;--loca:#ff3f7f;--frio:#8cc6ff;--tinta:#0f1c1e;
+  --logoA:var(--a);--logoB:var(--b);
   --locaTexto:#ff9bbb;--encima:#2b494b;
   /* Espaciado: solo estos pasos. 2 es para ajustes internos de un control. */
   --e0:2px;--e1:4px;--e2:8px;--e3:12px;--e4:16px;--e5:24px;--e6:32px;
@@ -16,7 +17,7 @@
   --r1:4px;--r2:8px;--r3:12px;--c1:36px;--c2:44px;
   --sale:cubic-bezier(.23,1,.32,1);--mueve:cubic-bezier(.77,0,.175,1);
 }
-body.fiesta{--fondo:#9a0b3e;--panel:#7f0732;--alto:#5e0425;--encima:#470219;--borde:#c93a69;--tenue:#ffd3df;--loca:#ffb829;--locaTexto:#ffc95c}
+body.fiesta{--fondo:#9a0b3e;--panel:#7f0732;--alto:#5e0425;--encima:#470219;--borde:#c93a69;--tenue:#ffd3df;--loca:#ffb829;--locaTexto:#ffc95c;--logoA:var(--texto);--logoB:var(--texto)}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{height:100%}
@@ -38,6 +39,7 @@ button:disabled{opacity:.45;cursor:default;transform:none}
 :focus-visible{outline:2px solid var(--texto);outline-offset:2px}
 @media(hover:hover) and (pointer:fine){button:not(:disabled):hover{background:var(--encima)}}
 svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+h1{display:flex}h1 svg{width:auto;height:24px;stroke:none;stroke-linecap:butt;stroke-linejoin:miter}
 select{padding:0 var(--e2);appearance:none;-webkit-appearance:none;text-align:center;cursor:pointer}
 option{background:#17292b;color:#fff1db}
 input[type=search]{width:min(220px,45%);user-select:text;-webkit-user-select:text;caret-color:var(--a)}
