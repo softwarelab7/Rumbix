@@ -1,0 +1,113 @@
+// Sin el motor de Rust (por ejemplo, al abrir esta página en un navegador) se usa esta
+// imitación: canciones inventadas y una mezcla simulada, sin sonido.
+if (!window.__TAURI__) window.DEMO = (() => {
+  let azar = 7; const r = () => (azar = (azar * 16807) % 2147483647) / 2147483647;
+  const base = [
+    ['Fiebre de patio', 'Los del Andén', 96, 6, 1, 6.4], ['Agua de panela', 'Combo Trasnocho', 95, 7, 0, 5.2],
+    ['La vecina tiene razón', 'Orquesta Tejado', 98, 6, 0, 6.9], ['Medianoche en la terraza', 'Nina Farol', 92, 8, 1, 4.6],
+    ['Corazón de parlante', 'Picó Marino', 100, 7, 1, 7.6], ['Que no se acabe', 'Los del Andén', 124, 8, 1, 7.9],
+    ['Luces de la 80', 'Voltio Lento', 126, 9, 1, 8.1], ['Bajo la carpa', 'Nina Farol', 122, 8, 0, 6.6],
+    ['Merengue de afán', 'Orquesta Tejado', 152, 5, 0, 9.1], ['Zapato roto', 'Picó Marino', 150, 5, 1, 9.4],
+    ['Dame espacio', 'Voltio Lento', 128, 10, 1, 8.7], ['Tía Gloria', 'Combo Trasnocho', 148, 6, 0, 8.8],
+    ['Última y nos vamos', 'Los del Andén', 90, 5, 1, 3.8], ['Sombra y maraca', 'Picó Marino', 97, 7, 0, 6.1],
+    ['Tres cuadras más', 'Nina Farol', 94, 6, 1, 5.7], ['Pólvora mojada', 'Voltio Lento', 130, 9, 0, 8.3],
+  ];
+  const tonos = { 5: ['Do menor', 'Mib mayor'], 6: ['Sol menor', 'Sib mayor'], 7: ['Re menor', 'Fa mayor'], 8: ['La menor', 'Do mayor'], 9: ['Mi menor', 'Sol mayor'], 10: ['Si menor', 'Re mayor'] };
+  const bib = base.map(([titulo, artista, bpm, num, menor, energia], i) => ({
+    ruta: 'demo' + i, titulo, artista, bpm, num, menor: !!menor, camelot: num + (menor ? 'A' : 'B'), tono: tonos[num][menor ? 0 : 1],
+    energia, duracion: 170 + Math.floor(r() * 70), prende: [0, 0, 2, 0, 3, 1][i] || 0, enfria: i === 3 ? 1 : 0,
+  }));
+  const de = x => bib.find(c => c.ruta === x);
+  const ondas = {};
+  const onda = c => ondas[c.ruta] ??= (() => {
+    const hz = 60, n = c.duracion * hz, g = 60 / c.bpm, todo = [], graves = [], semilla = c.bpm * 7 + c.num;
+    for (let i = 0; i < n; i++) {
+      const t = i / hz, b = t / g, sec = Math.floor(b / 32), f = b % 1, s = (b * 4) % 1;
+      const lleno = sec === 0 ? .45 : (sec + semilla) % 4 === 3 ? .5 : 1;
+      const bombo = Math.exp(-f * 6) * (lleno > .5 ? 1 : .25), hat = Math.exp(-s * 5) * .42;
+      const voz = .22 + .16 * Math.sin(b * .8 + semilla) + .1 * Math.sin(b * 2.3);
+      graves.push(Math.min(255, 235 * bombo)); todo.push(Math.min(255, 255 * Math.max(bombo * .96, hat * lleno + voz * lleno + r() * .1)));
+    }
+    const p = Math.floor(n / 500), mini = Array.from({ length: 500 }, (_, k) => Math.max(...todo.slice(k * p, k * p + p)));
+    const frases = []; for (let k = 0; k * 16 * g < c.duracion; k++) frases.push([k * 16 * g, k % 2 ? .15 : .85]);
+    return { ruta: c.ruta, hz, todo, graves, golpes: Array.from({ length: Math.floor(c.duracion / g) }, (_, k) => k * g), frases, mini, duracion: c.duracion };
+  })();
+  const A = { automatico: true, mezcla: 10, volumen: .9, rumbo: 'Mantener', programada: false, hora: 0, minuto: 0, dura: 60, corte: 90, lista: ['demo8', 'demo9', 'demo11'] };
+  const E = { rev: 1, sonando: 'demo0', siguiente: null, yaSonaron: ['demo0'], voto: null, avisos: ['Demostración sin sonido, con canciones inventadas'], progreso: [0, 0], loca: null,
+    decks: [{ ruta: 'demo0', seg: 61.3, vel: 1, sonando: true }, { ruta: null, seg: 0, vel: 1, sonando: false }], activo: 0, cruce: 0, mezclando: false, pausado: false, nivel: .5, cita: null, mezclarYa: false };
+  let mano = false, t0 = 0, mz = null;
+  const puntuar = (a, c) => {
+    const v = [.5, 1, 2].map(m => a.bpm * m / c.bpm).sort((x, y) => Math.abs(Math.log(x)) - Math.abs(Math.log(y)))[0], d = Math.abs(v - 1);
+    const k = Math.min((a.num - c.num + 12) % 12, (c.num - a.num + 12) % 12), igual = a.menor === c.menor, dif = c.energia - a.energia;
+    const tono = k === 0 ? (igual ? 1 : .9) : k === 1 ? (igual ? .85 : .6) : k === 2 && igual ? .45 : .1;
+    const meta = { Calmar: -1, Mantener: 0, Subir: 1 }[A.rumbo], voto = (c.prende - c.enfria) / (c.prende + c.enfria + 2);
+    const ene = E.loca != null ? (c.energia - 1) / 9 * 2 : 1 - Math.min(1, Math.abs(dif - meta) / 4);
+    return { ruta: c.ruta, v, puntos: Math.max(0, Math.min(100, 50 * (1 - Math.min(1, Math.max(0, d - .01) / .09)) + 30 * tono + 20 * ene + 30 * voto)),
+      motivo: [voto > 0 ? 'prende la pista' : voto < 0 ? 'ha enfriado la pista' : '', d < .01 ? 'mismo ritmo' : d <= .03 ? 'ritmo muy cercano' : d <= .06 ? 'ritmo ajustable' : 'ritmo distinto',
+        k === 0 ? (igual ? 'misma tonalidad' : 'tonalidad hermana') : k === 1 ? 'tonalidad vecina' : 'tonalidad distinta', dif > .8 ? 'sube la energía' : dif < -.8 ? 'baja la energía' : 'energía pareja'].filter(Boolean).join(', ') };
+  };
+  const paso = () => {
+    const t = performance.now(), dt = Math.min(.5, (t - t0) / 1000); t0 = t;
+    const act = E.decks[E.activo], cual = de(act.ruta), libre = E.decks[1 - E.activo];
+    if (!E.pausado) for (const d of E.decks) if (d.sonando) d.seg += dt * d.vel;
+    E.nivel = E.pausado ? 0 : .5 + .3 * Math.random();
+    if (E.loca != null && (E.loca -= dt) <= 0) E.loca = null;
+    let s = bib.filter(c => c.ruta !== E.sonando && !E.yaSonaron.includes(c.ruta)).map(c => puntuar(cual, c)).sort((a, b) => b.puntos - a.puntos);
+    if (!s.length) E.yaSonaron = [E.sonando];
+    E.sugerencias = s.slice(0, 3);
+    if (!mano) E.siguiente = (E.loca != null && A.lista.find(x => !E.yaSonaron.includes(x))) || E.sugerencias[0]?.ruta || null;
+    if (E.siguiente && !E.sugerencias.some(x => x.ruta === E.siguiente)) E.sugerencias.unshift(puntuar(cual, de(E.siguiente)));
+    if (mz) {
+      if (!E.pausado) mz.p += dt / mz.dura;
+      const p = Math.min(1, mz.p); E.cruce = E.activo ? p : 1 - p;
+      if (p >= 1) { E.decks[1 - E.activo].sonando = false; mz = null; E.mezclando = false; }
+      return;
+    }
+    act.vel += Math.max(-dt * .004, Math.min(dt * .004, 1 - act.vel));
+    const cerca = E.mezclarYa || cual.duracion - act.seg < 50;
+    if (!E.siguiente || !cerca) { E.cita = null; if (!cerca && libre.ruta && !mano) return; }
+    if (E.siguiente && libre.ruta !== E.siguiente) { Object.assign(libre, { ruta: E.siguiente, seg: 0, vel: 1, sonando: false }); E.cita = null; }
+    if (!cerca) return;
+    if (!E.cita || (E.mezclarYa && !E.cita.pedida)) {
+      const fr = onda(cual).frases.map(f => f[0]).filter(f => f > act.seg + .3), g = 60 / cual.bpm;
+      const en = E.mezclarYa ? fr[0] : fr.filter(f => f < cual.duracion - 14).pop();
+      E.cita = { en: en ?? act.seg + g, pedida: E.mezclarYa };
+    }
+    E.cita.falta = Math.max(0, (E.cita.en - act.seg) / act.vel);
+    if (E.cita.falta < .06 || E.sinEsperar) {
+      const p = puntuar(cual, de(libre.ruta)), ok = Math.abs(p.v - 1) <= .06;
+      Object.assign(libre, { seg: 0, vel: ok ? p.v : 1, sonando: true });
+      mz = { p: 0, dura: ok ? A.mezcla : 4 }; E.mezclando = true; E.activo = 1 - E.activo; E.sonando = libre.ruta;
+      E.yaSonaron.push(libre.ruta); E.cita = null; E.mezclarYa = E.sinEsperar = mano = false; E.siguiente = null;
+    }
+  };
+  const orden = (que, a) => {
+    const l = A.lista, i = l.indexOf(a?.ruta);
+    ({
+      alternar: () => E.pausado = !E.pausado, mezclar: () => { E.sinEsperar = E.mezclarYa; E.mezclarYa = true; },
+      votar: () => { const c = de(a.ruta), pre = E.voto?.[0] === a.ruta ? E.voto[1] : null;
+        if (pre === true) c.prende--; if (pre === false) c.enfria--; E.voto = null;
+        if (pre !== a.prendio) { a.prendio ? c.prende++ : c.enfria++; E.voto = [a.ruta, a.prendio]; } E.rev++; },
+      elegir: () => { E.siguiente = a.ruta; mano = true; if (a.ya) E.mezclarYa = true; },
+      saltar: () => { E.decks[a.deck].seg = a.seg; E.cita = null; }, avisos: () => E.avisos = [],
+      quitar: () => { if (a.ruta !== E.sonando) { bib.splice(bib.indexOf(de(a.ruta)), 1); E.rev++; if (i >= 0) l.splice(i, 1); } },
+      bpm: () => { de(a.ruta).bpm *= a.doble ? 2 : .5; E.rev++; },
+      loca_ya: () => { E.loca = A.dura * 60; E.mezclarYa = true; mano = false; E.pausado = false; }, loca_fin: () => E.loca = null,
+      loca_poner: () => i >= 0 ? l.splice(i, 1) : l.push(a.ruta),
+      loca_mover: () => { const j = Math.max(0, Math.min(l.length - 1, i + a.hacia)); [l[i], l[j]] = [l[j], l[i]]; },
+      loca_ordenar: () => l.sort((x, y) => de(x).energia - de(y).energia),
+      loca_prendidas: () => bib.filter(c => c.prende > c.enfria && !l.includes(c.ruta)).forEach(c => l.push(c.ruta)),
+      ajuste: () => A[a.clave] = a.valor,
+    })[que]?.();
+  };
+  return async (cmd, x) => {
+    if (cmd === 'biblioteca') return { rev: E.rev, canciones: structuredClone(bib) };
+    if (cmd === 'onda') { const d = E.decks[x.deck]; return d.ruta ? onda(de(d.ruta)) : null; }
+    if (cmd === 'orden') return orden(x.que, x.a);
+    if (cmd === 'agregar') { E.avisos = ['Esto es una demostración: en la app aquí eliges tu música.']; return; }
+    paso();
+    let falta = null;
+    if (A.programada) { const h = new Date(); h.setHours(A.hora, A.minuto, 0, 0); if (h <= Date.now()) h.setDate(h.getDate() + 1); falta = (h - Date.now()) / 1000; }
+    return structuredClone({ ...E, ajustes: A, proximaLoca: falta, hayPrendidas: bib.some(c => c.prende > c.enfria && !A.lista.includes(c.ruta)) });
+  };
+})();

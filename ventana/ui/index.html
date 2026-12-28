@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mezclador</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<!--cuerpo-->
+<header>
+  <h1>Mezclador</h1>
+  <div class="agregar">
+    <button data-que="carpeta">Agregar carpeta</button>
+    <button data-que="canciones">Agregar canciones</button>
+  </div>
+  <p id="aviso" role="status"></p>
+  <p id="cuenta"></p>
+  <time id="reloj"></time>
+</header>
+
+<section id="escena" aria-label="Lo que suena">
+  <canvas id="lienzo"></canvas>
+  <div class="deck" id="d0"><h2></h2><p class="datos"></p></div>
+  <div class="deck" id="d1"><h2></h2><p class="datos"></p></div>
+  <p id="vacio"></p>
+</section>
+
+<section id="mandos" aria-label="Controles">
+  <button id="play" class="fuerte"></button>
+  <button id="mezclar"><i></i><span>Mezclar ya</span></button>
+  <span class="grupo" role="group" aria-label="¿Cómo respondió la pista?">
+    <button id="prendio" title="La gente se prendió con esta canción (tecla P)"></button>
+    <button id="enfrio" title="La pista se enfrió con esta canción (tecla E)"></button>
+  </span>
+  <label class="desliza">Volumen <input type="range" id="volumen" min="0" max="1" step="0.01"></label>
+  <label class="desliza">Mezcla de <output id="mezclaTxt"></output> <input type="range" id="mezcla" min="3" max="20" step="1"></label>
+</section>
+
+<main>
+  <section id="biblioteca" aria-label="Tu música">
+    <div class="titulo">
+      <h3><span id="tituloLista">Tu música</span> <small id="cuantas"></small></h3>
+      <button id="listo" class="loca" hidden>Listo</button>
+      <input type="search" id="buscar" placeholder="Buscar" aria-label="Buscar en tu música">
+    </div>
+    <div class="cab" id="cab">
+      <button data-o="titulo">Canción</button><button data-o="bpm">BPM</button><button data-o="num">Tono</button><button data-o="energia">Energía</button>
+    </div>
+    <div id="lista" tabindex="-1"><div id="alto"></div></div>
+  </section>
+
+  <aside>
+    <section id="sigue">
+      <div class="titulo">
+        <h3>Qué sigue</h3>
+        <label class="casilla"><input type="checkbox" id="automatico"><span></span>Mezclar sola</label>
+      </div>
+      <div class="rumbo" id="rumbo" role="group" aria-label="Energía">
+        <i></i><button data-v="Calmar">Calmar</button><button data-v="Mantener">Mantener</button><button data-v="Subir">Subir</button>
+      </div>
+      <div id="sugerencias"></div>
+    </section>
+
+    <section id="loca">
+      <div class="titulo">
+        <h3>Hora loca</h3>
+        <button id="locaYa" class="loca">¡Arrancar ya!</button>
+      </div>
+      <div class="fila">
+        <label class="casilla"><input type="checkbox" id="programada"><span></span>Empieza sola a las</label>
+        <span class="hora"><select id="h" aria-label="Hora"></select>:<select id="m" aria-label="Minutos"></select><select id="ap" aria-label="a. m. o p. m."><option value="0">a. m.</option><option value="12">p. m.</option></select></span>
+      </div>
+      <div class="fila">
+        <label>Dura <select id="dura"></select></label>
+        <label>Cada canción <select id="corte"></select></label>
+      </div>
+      <div class="fila" id="locaBotones">
+        <button id="elegirLoca">Elegir canciones</button>
+        <button id="ordenar">Ordenar para que peguen</button>
+        <button id="prendidas">Agregar las que más prenden</button>
+      </div>
+      <ol id="locaLista"></ol>
+      <p id="locaVacia" class="tenue">Toca «Elegir canciones» para armar la lista. Si la dejas vacía, pone las más movidas y las que más han prendido.</p>
+    </section>
+  </aside>
+</main>
+
+<div id="menu" hidden></div>
+<div id="telon" aria-hidden="true"><b>Hora loca</b></div>
+<canvas id="papel" aria-hidden="true"></canvas>
+<p id="fps" hidden></p>
+<!--fin-->
+<script src="demo.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

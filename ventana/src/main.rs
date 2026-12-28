@@ -1,0 +1,258 @@
+//! Ventana del Mezclador en Tauri. La pantalla (carpeta `ui`) solo pinta y manda órdenes:
+//! todo lo que decide y suena sigue en el motor de Rust.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+use chrono::Local;
+use mezclador::analisis::Cancion;
+use mezclador::audio::EXTENSIONES;
+use mezclador::dj::{self, Dj};
+use mezclador::motor::{self, Motor};
+use mezclador::sugerir::{self, Rumbo};
+use serde_json::{Value, json};
+use tauri::{DragDropEvent, State, WindowEvent};
+
+/// Puntos por segundo de la onda detallada.
+const ONDA_HZ: u32 = 60;
+
+struct App {
+    dj: Arc<Mutex<Dj>>,
+    motor: Arc<Mutex<Motor>>,
+}
+
+fn ficha(c: &Cancion, d: &Dj) -> Value {
+    let v = d.votos(&c.ruta);
+    json!({
+        "ruta": c.ruta, "titulo": c.titulo, "artista": c.artista, "duracion": c.duracion,
+        "bpm": c.a.bpm, "camelot": c.a.tonalidad.camelot(), "tono": c.a.tonalidad.nombre(),
+        "num": c.a.tonalidad.numero(), "menor": c.a.tonalidad.menor,
+        "energia": c.a.energia, "prende": v.prende, "enfria": v.enfria,
+    })
+}
+
+#[tauri::command]
+fn biblioteca(app: State<App>) -> Value {
+    let d = app.dj.lock().unwrap();
+    json!({ "rev": d.revision, "canciones": d.biblioteca.iter().map(|c| ficha(c, &d)).collect::<Vec<_>>() })
+}
+
+/// Lo que cambia todo el tiempo. La pantalla lo pide varias veces por segundo.
+#[tauri::command]
+fn estado(app: State<App>) -> Value {
+    let d = app.dj.lock().unwrap();
+    let ahora = Local::now();
+    let mut sug: Vec<Value> = d
+        .sugerencias
+        .iter()
+        .map(|s| json!({ "ruta": s.ruta, "puntos": s.puntos.min(100.0), "motivo": s.motivo }))
+        .collect();
+    // Lo elegido a mano o de la lista loca va primero aunque no esté entre las tres mejores.
+    if let Some((r, _)) = &d.siguiente
+        && !d.sugerencias.iter().any(|s| s.ruta == *r)
+        && let Some(c) = d.buscar(r)
+    {
+        let (p, m) = match &d.sonando {
+            Some(a) => sugerir::puntuar_con_pista(a, c, d.rumbo(), d.votos(r)),
+            None => (0.0, "para empezar".into()),
+        };
+        sug.insert(0, json!({ "ruta": r, "puntos": p.min(100.0), "motivo": m }));
+    }
+    let a = &d.ajustes;
+    let fijo = json!({
+        "rev": d.revision,
+        "sonando": d.sonando.as_ref().map(|c| &c.ruta),
+        "siguiente": d.siguiente.as_ref().map(|s| &s.0),
+        "sugerencias": sug,
+        "mezclarYa": d.mezclar_ya,
+        "yaSonaron": d.ya_sonaron,
+        "voto": d.voto,
+        "avisos": d.avisos,
+        "progreso": [d.progreso.hechas, d.progreso.total],
+        "loca": d.loca.as_ref().map(|l| (l.fin - ahora).num_seconds()),
+        "proximaLoca": d.proxima_loca.map(|t| (t - ahora).num_seconds()),
+        "hayPrendidas": !d.mas_prendidas(1).is_empty(),
+        "ajustes": {
+            "automatico": a.automatico, "mezcla": a.mezcla, "volumen": a.volumen, "rumbo": a.rumbo,
+            "programada": a.loca.programada, "hora": a.loca.hora, "minuto": a.loca.minuto,
+            "dura": a.loca.dura_min, "corte": a.loca.corte, "lista": a.loca.lista,
+        },
+    });
+    let m = app.motor.lock().unwrap();
+    let decks: Vec<Value> = m
+        .decks
+        .iter()
+        .map(|k| {
+            json!({ "ruta": k.cancion.as_ref().map(|c| &c.ruta), "seg": k.segundos(),
+                    "vel": k.velocidad, "sonando": k.sonando })
+        })
+        .collect();
+    let mut e = fijo;
+    e["decks"] = json!(decks);
+    e["activo"] = json!(m.activo);
+    e["cruce"] = json!(m.cruce());
+    e["mezclando"] = json!(m.en_transicion());
+    e["pausado"] = json!(m.pausado);
+    e["nivel"] = json!(m.nivel);
+    e["cita"] = json!(m.cita.map(|c| json!({ "en": c.en, "pedida": c.pedida, "falta": m.falta_cita() })));
+    e
+}
+
+/// Onda detallada, golpes y frases de lo que está cargado en un deck.
+#[tauri::command(async)]
+fn onda(app: State<App>, deck: usize) -> Option<Value> {
+    let (c, p) = {
+        let m = app.motor.lock().unwrap();
+        let k = m.decks.get(deck)?;
+        (k.cancion.clone()?, k.pista()?)
+    };
+    let (todo, graves) = p.onda(ONDA_HZ);
+    let frases: Vec<_> = c.a.frases.iter().map(|f| (f.t, f.fuerza)).collect();
+    Some(json!({ "ruta": c.ruta, "hz": ONDA_HZ, "todo": todo, "graves": graves,
+                 "golpes": c.a.golpes, "frases": frases, "mini": c.a.onda, "duracion": c.duracion }))
+}
+
+/// Todas las órdenes de la pantalla. Devuelve error si algo viene mal escrito.
+#[tauri::command]
+fn orden(app: State<App>, que: String, a: Value) -> Result<(), String> {
+    let texto = |k: &str| a[k].as_str().map(str::to_string).ok_or(format!("falta {k}"));
+    let numero = |k: &str| a[k].as_f64().filter(|n| n.is_finite()).ok_or(format!("falta {k}"));
+    let si = |k: &str| a[k].as_bool().ok_or(format!("falta {k}"));
+    let mut d = app.dj.lock().unwrap();
+    match que.as_str() {
+        "alternar" => {
+            let p = app.motor.lock().unwrap().pausado;
+            d.alternar(&app.motor, p);
+        }
+        "mezclar" => {
+            d.sin_esperar = d.mezclar_ya;
+            d.mezclar_ya = true;
+        }
+        "votar" => d.votar(&texto("ruta")?, si("prendio")?),
+        "elegir" => d.elegir(&texto("ruta")?, si("ya")?),
+        "saltar" => {
+            let k = numero("deck")? as usize;
+            app.motor.lock().unwrap().saltar(k.min(1), numero("seg")?);
+        }
+        "avisos" => d.avisos.clear(),
+        "quitar" => d.quitar(&texto("ruta")?),
+        "bpm" => d.corregir_bpm(&texto("ruta")?, if si("doble")? { 2.0 } else { 0.5 }),
+        "loca_ya" => {
+            d.iniciar_loca(Local::now());
+            app.motor.lock().unwrap().pausado = false;
+        }
+        "loca_fin" => d.terminar_loca(),
+        "loca_poner" => {
+            let r = texto("ruta")?;
+            let l = &mut d.ajustes.loca.lista;
+            match l.iter().position(|x| *x == r) {
+                Some(i) => drop(l.remove(i)),
+                None => l.push(r),
+            }
+            d.guardar_ajustes = true;
+        }
+        "loca_mover" => {
+            let (r, hacia) = (texto("ruta")?, numero("hacia")? as isize);
+            let l = &mut d.ajustes.loca.lista;
+            if let Some(i) = l.iter().position(|x| *x == r) {
+                let j = i.saturating_add_signed(hacia).min(l.len() - 1);
+                l.swap(i, j);
+            }
+            d.guardar_ajustes = true;
+        }
+        "loca_ordenar" => {
+            let v = d.ajustes.loca.lista.iter().filter_map(|r| d.buscar(r)).map(|c| c.as_ref()).collect();
+            let orden = sugerir::ordenar(v);
+            d.ajustes.loca.lista = orden;
+            d.guardar_ajustes = true;
+        }
+        "loca_prendidas" => {
+            let v = d.mas_prendidas(15);
+            d.ajustes.loca.lista.extend(v);
+            d.guardar_ajustes = true;
+        }
+        "ajuste" => {
+            let clave = texto("clave")?;
+            let s = &mut d.ajustes;
+            match clave.as_str() {
+                "automatico" => s.automatico = si("valor")?,
+                "mezcla" => s.mezcla = numero("valor")?.clamp(3.0, 20.0) as f32,
+                "volumen" => s.volumen = numero("valor")?.clamp(0.0, 1.0) as f32,
+                "rumbo" => {
+                    s.rumbo = match texto("valor")?.as_str() {
+                        "Calmar" => Rumbo::Calmar,
+                        "Subir" => Rumbo::Subir,
+                        _ => Rumbo::Mantener,
+                    }
+                }
+                "programada" => s.loca.programada = si("valor")?,
+                "hora" => s.loca.hora = numero("valor")?.clamp(0.0, 23.0) as u32,
+                "minuto" => s.loca.minuto = numero("valor")?.clamp(0.0, 59.0) as u32,
+                "dura" => s.loca.dura_min = numero("valor")?.clamp(5.0, 240.0) as u32,
+                "corte" => s.loca.corte = numero("valor")?.clamp(0.0, 300.0) as u32,
+                otra => return Err(format!("ajuste desconocido: {otra}")),
+            }
+            d.guardar_ajustes = true;
+            if matches!(clave.as_str(), "programada" | "hora" | "minuto") {
+                d.reprogramar();
+            }
+        }
+        otra => return Err(format!("orden desconocida: {otra}")),
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn agregar(app: State<'_, App>, carpeta: bool) -> Result<(), String> {
+    let v = rfd::AsyncFileDialog::new();
+    let rutas: Vec<PathBuf> = if carpeta {
+        v.pick_folder().await.into_iter().map(|f| f.path().to_path_buf()).collect()
+    } else {
+        let v = v.add_filter("Música", EXTENSIONES).pick_files().await;
+        v.unwrap_or_default().iter().map(|f| f.path().to_path_buf()).collect()
+    };
+    if !rutas.is_empty() {
+        dj::agregar(app.dj.clone(), rutas);
+    }
+    Ok(())
+}
+
+fn main() {
+    let dj = Arc::new(Mutex::new(Dj::abrir()));
+    let (motor, _stream) = if std::env::var_os("MEZCLADOR_SIN_AUDIO").is_some() {
+        (motor::salida_simulada(), None)
+    } else {
+        match motor::abrir_salida() {
+            Ok((m, s)) => (m, Some(s)),
+            Err(e) => {
+                dj.lock().unwrap().avisos.push(format!("Sin sonido: {e} Conéctalos y vuelve a abrir."));
+                (Arc::new(Mutex::new(Motor::nuevo(44100))), None)
+            }
+        }
+    };
+    dj::correr(dj.clone(), motor.clone());
+    let mut rutas = dj.lock().unwrap().por_actualizar();
+    rutas.extend(std::env::args().skip(1).map(PathBuf::from));
+    if !rutas.is_empty() {
+        dj::agregar(dj.clone(), rutas);
+    }
+
+    let soltar = dj.clone();
+    let al_salir = dj.clone();
+    tauri::Builder::default()
+        .manage(App { dj, motor })
+        .invoke_handler(tauri::generate_handler![biblioteca, estado, onda, orden, agregar])
+        .on_window_event(move |_, e| {
+            if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = e {
+                dj::agregar(soltar.clone(), paths.clone());
+            }
+        })
+        .build(tauri::generate_context!())
+        .expect("no se pudo abrir la ventana")
+        .run(move |_, e| {
+            if let tauri::RunEvent::Exit = e {
+                dj::guardar(&al_salir);
+            }
+        });
+}
