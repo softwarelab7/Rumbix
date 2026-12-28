@@ -1,6 +1,5 @@
 //! Ventana del Mezclador en Tauri. La pantalla (carpeta `ui`) solo pinta y manda órdenes:
 //! todo lo que decide y suena sigue en el motor de Rust.
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};

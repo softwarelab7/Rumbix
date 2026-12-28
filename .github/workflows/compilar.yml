@@ -1,22 +1,16 @@
-# Compila la app para Windows, Mac y Linux. Corre a mano (Actions > Compilar > Run workflow)
+# Compila la app para Linux. Corre a mano (Actions > Compilar > Run workflow)
 # o al subir una etiqueta v*, para no gastar los minutos gratis de GitHub en cada cambio.
-# Los programas listos quedan en la pestaña Actions, dentro de cada ejecución.
 name: Compilar
 on:
   workflow_dispatch:
   push:
     tags: ['v*']
 jobs:
-  compilar:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
+  linux:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libwebkit2gtk-4.1-dev librsvg2-dev
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev libwebkit2gtk-4.1-dev librsvg2-dev
       - run: rustup update stable && rustup default stable
       - run: cargo test --release
       - run: cargo build --release --workspace
@@ -24,10 +18,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         continue-on-error: true
         with:
+          name: mezclador-linux
           retention-days: 3
-          name: mezclador-${{ runner.os }}
           path: |
             target/release/mezclador
-            target/release/mezclador.exe
             target/release/ventana
-            target/release/ventana.exe

@@ -1,15 +1,13 @@
 # Mezclador
 
-App de escritorio en Rust que analiza tu música, sugiere qué canción combina mejor
+App de escritorio para Linux, hecha en Rust, que analiza tu música, sugiere qué canción combina mejor
 con la que está sonando, hace la mezcla sola y tiene un modo **hora loca**.
 
 ## Abrirla
 
 1. Instala Rust 1.95 o más nuevo desde <https://rustup.rs>.
-   - Windows: el instalador también pide las "C++ Build Tools" de Microsoft; acéptalas.
-   - Mac: si lo pide, corre `xcode-select --install`.
-   - Linux (Debian/Ubuntu): `sudo apt install build-essential pkg-config libasound2-dev`
    - Fedora: `sudo dnf install gcc pkgconf-pkg-config alsa-lib-devel`
+   - Debian/Ubuntu: `sudo apt install build-essential pkg-config libasound2-dev`
 2. Abre una terminal en esta carpeta y corre:
 
        cargo run --release
@@ -23,6 +21,7 @@ Hay una segunda ventana, hecha con Tauri, con el diseño nuevo y animaciones. Us
 y la misma biblioteca. No abras las dos a la vez.
 
 1. Fedora: `sudo dnf install webkit2gtk4.1-devel gtk3-devel librsvg2-devel openssl-devel`
+   Debian/Ubuntu: `sudo apt install libwebkit2gtk-4.1-dev librsvg2-dev`
 2. Corre: `cargo run --release -p ventana`
 
 Con la tecla **F** aparece un medidor de fluidez. Si la ventana sale en blanco o va lenta, prueba:
