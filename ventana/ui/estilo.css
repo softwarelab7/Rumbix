@@ -193,7 +193,7 @@ body.fiesta .rumbo,body.fiesta .pregunta{display:none}
 @starting-style{#menu{opacity:0;transform:scale(.95)}}
 #menu button{justify-content:flex-start;background:none}
 
-#arranque{position:fixed;inset:0;z-index:40;background:#0a1315}#arranque canvas{width:100%;height:100%;display:block}
+#arranque{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:var(--fondo)}#arranque svg{width:min(70vw,820px);height:auto;overflow:visible;stroke:none;stroke-linecap:butt;stroke-linejoin:miter}
 #telon{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:#ff3f7f;color:#0f1c1e;visibility:hidden;pointer-events:none}
 #telon b{font:900 clamp(52px,14vw,210px)/.9 var(--fd),sans-serif;font-stretch:var(--fs,140%);letter-spacing:-.04em;text-align:center}
 #papel{position:fixed;inset:0;width:100%;height:100%;z-index:21;pointer-events:none;display:none}

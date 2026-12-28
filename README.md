@@ -41,7 +41,7 @@ GitHub corre las pruebas, arma el paquete y lo publica en la rama `rpm`.
 - La mezcla espera el comienzo de la próxima **frase** (bloque de unos 16 golpes) para que el cambio suene natural.
   Con «Mezclar ya» ves cuántos segundos faltan; tócalo otra vez para que entre de inmediato.
   Las rayitas bajo la onda marcan las frases: entre más alta, más cambia la canción ahí.
-- **Apariencia** cambia cómo se ve la pista (Barras, Laca, Relieve, Polvo de luz o Plana) y la letra. Si tu equipo va lento, usa **Plana**.
+- **Apariencia** cambia cómo se ve la pista (Polvo de luz, Barras, Laca, Relieve o Plana) y la letra. Si tu equipo va lento, usa **Plana**.
 - **¿Cómo sigue la fiesta?** Más suave, Igual o Más movida: cambia cuánto pesa la energía al escoger la siguiente.
 - El **tono** sale en turquesa cuando pega con la canción que suena.
 - **Prendió** (tecla P) y **Enfrió** (tecla E): dile a la app cómo respondió la gente a lo que suena.

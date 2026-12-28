@@ -115,7 +115,7 @@ function cuadro(ahora) {
     // Aguja, con un latido en cada golpe.
     const G = o.golpes; let lo = 0, hi = G.length; while (lo < hi) { const q = (lo + hi) >> 1; G[q] <= d.seg ? lo = q + 1 : hi = q; }
     const fase = lo && lo < G.length ? (d.seg - G[lo - 1]) / (G[lo] - G[lo - 1]) : 1, late = E.decks[i].sonando && !E.pausado ? Math.pow(1 - fase, 3) : 0;
-    g.fillStyle = '#fff1db'; g.fillRect(aguja - (gl3 === 'barras' ? 1 : 1.5), y0, gl3 === 'barras' ? 2 : 3, base);
+    g.fillStyle = '#fff1db'; g.fillRect(aguja - (gl3 ? 1 : 1.5), y0, gl3 ? 2 : 3, base);
     g.beginPath(); g.arc(aguja, y0 + 9, 5 + (calma.matches ? 0 : 5 * late), 0, 7); g.fill();
     if (E.cita && i === E.activo) {
       const px = x(E.cita.en), nx = porRuta.get(E.siguiente);
@@ -126,11 +126,11 @@ function cuadro(ahora) {
         g.fillStyle = TINTA; g.fillText(t, px + 8, y0 + 26, 240);
       }
     }
-    if (conMini > .02 && gl3 === 'barras') {
+    if (conMini > .02 && gl3) {
       // La canción completa: una sola línea fina con su avance.
       const my = y0 + alto - 16, mw = W - izq - 24, av = Math.min(1, Math.max(0, d.seg / o.duracion));
       g.lineCap = 'round'; g.lineWidth = 4;
-      for (const [hasta, alfa] of [[1, .16], [av, 1]]) { g.globalAlpha = conMini * alfa; g.strokeStyle = alfa === 1 ? rgb(COLOR[i]) : trazo; g.beginPath(); g.moveTo(izq + 2, my); g.lineTo(izq + 2 + (mw - 4) * hasta, my); g.stroke(); }
+      for (const [hasta, alfa] of [[1, .16], [av, 1]]) { g.globalAlpha = conMini * alfa; g.strokeStyle = alfa === 1 && oscura ? rgb(COLOR[i]) : trazo; g.beginPath(); g.moveTo(izq + 2, my); g.lineTo(izq + 2 + (mw - 4) * hasta, my); g.stroke(); }
       g.globalAlpha = conMini; g.fillStyle = '#fff1db'; g.beginPath(); g.arc(izq + 2 + (mw - 4) * av, my, 6, 0, 7); g.fill(); g.globalAlpha = 1;
       if (conMini > .9) miniZona = { deck: i, x: izq, w: mw, y: y0 + alto - 33, dur: o.duracion };
     } else if (conMini > .02) {
@@ -382,8 +382,8 @@ addEventListener('keydown', e => {
 });
 
 /* ---------- Apariencia ---------- */
-const gusto = { pista: 'barras', letra: 'funnel' };
-try { Object.assign(gusto, JSON.parse(localStorage.gusto)); } catch { /* primera vez, o sin almacenamiento */ }
+const gusto = { pista: 'polvo', letra: 'funnel' };
+try { Object.assign(gusto, JSON.parse(localStorage.gusto2 ?? '{}')); } catch { /* primera vez, o sin almacenamiento */ }
 function vestir() {
   const m = ESCENA.poner(gusto.pista, $('#gl')); document.body.dataset.letra = gusto.letra;
   for (const [id, v] of [['#aPista', m ?? 'plana'], ['#aLetra', gusto.letra]]) document.querySelectorAll(id + ' button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v));
@@ -394,7 +394,7 @@ $('#verAspecto').onclick = () => aspecto($('#aspecto').hidden);
 addEventListener('pointerdown', e => { if (!e.target.closest('#aspecto,#verAspecto')) aspecto(false); });
 for (const [id, k] of [['#aPista', 'pista'], ['#aLetra', 'letra']]) $(id).onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
-  gusto[k] = b.dataset.v; vestir(); try { localStorage.gusto = JSON.stringify(gusto); } catch { /* sin almacenamiento */ }
+  gusto[k] = b.dataset.v; vestir(); try { localStorage.gusto2 = JSON.stringify(gusto); } catch { /* sin almacenamiento */ }
 };
 vestir();
 
