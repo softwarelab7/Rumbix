@@ -56,6 +56,7 @@ input::placeholder{color:var(--tenue);opacity:1}
 
 header{display:flex;align-items:center;gap:var(--e3);padding:var(--e3) var(--e4)}
 .agregar{display:flex;gap:var(--e2)}
+#nueva{background:var(--a)!important;color:var(--tinta)}#nueva:disabled{opacity:.75}
 #aviso{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--a);font-size:var(--l2);cursor:pointer}
 #cuenta{color:var(--locaTexto);font-weight:700}
 #reloj{font:700 var(--l3) var(--fd),sans-serif;font-variant-numeric:tabular-nums}

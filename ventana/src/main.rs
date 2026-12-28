@@ -19,6 +19,8 @@ const ONDA_HZ: u32 = 60;
 struct App {
     dj: Arc<Mutex<Dj>>,
     motor: Arc<Mutex<Motor>>,
+    /// Se abrió desde el paquete de Fedora. Se mira al arrancar: después de actualizar ya no se sabe.
+    instalado: bool,
 }
 
 fn ficha(c: &Cancion, d: &Dj) -> Value {
@@ -231,42 +233,70 @@ async fn carpeta_loca(app: State<'_, App>) -> Result<(), String> {
 
 /// Dónde se publican las versiones (rama `rpm` del repositorio).
 const VERSIONES: &str = "https://raw.githubusercontent.com/softwarelab7/Rumbix/rpm/version.txt";
+const PROGRAMA: &str = "/usr/bin/rumbix";
 
 fn numeros(v: &str) -> Vec<u32> {
     v.trim().split('.').filter_map(|n| n.parse().ok()).collect()
 }
 
-/// Una versión más nueva, si la hay. Solo pregunta cuando se instaló con el paquete de Fedora.
+/// Lo que responde un programa, si terminó bien y parece un número de versión.
+fn pedir_version(programa: &str, args: &[&str]) -> Option<String> {
+    let r = std::process::Command::new(programa).args(args).output().ok()?;
+    let v = String::from_utf8(r.stdout).ok()?.trim().to_string();
+    (r.status.success() && v.len() < 20 && numeros(&v).len() == 3).then_some(v)
+}
+
+fn version_instalada() -> Option<String> {
+    pedir_version("rpm", &["-q", "--qf", "%{VERSION}", "rumbix"])
+}
+
+/// ¿Hay una versión más nueva? `lista` dice que ya está instalada (la trajo el sistema)
+/// y solo falta reabrir. Se pregunta únicamente si Rumbix viene del paquete de Fedora.
 #[tauri::command]
-async fn version_nueva() -> Option<String> {
-    if std::env::current_exe().ok()? != std::path::Path::new("/usr/bin/rumbix") {
-        return None;
+async fn version_nueva(app: State<'_, App>) -> Result<Option<Value>, String> {
+    if !app.instalado {
+        return Ok(None);
     }
-    tauri::async_runtime::spawn_blocking(|| {
-        let r = std::process::Command::new("curl").args(["-sfL", "--max-time", "10", VERSIONES]).output().ok()?;
-        let v = String::from_utf8(r.stdout).ok()?.trim().to_string();
-        let valida = r.status.success() && numeros(&v).len() == 3 && v.len() < 20;
-        (valida && numeros(&v) > numeros(env!("CARGO_PKG_VERSION"))).then_some(v)
-    })
-    .await
-    .ok()?
+    let r = tauri::async_runtime::spawn_blocking(|| {
+        let actual = numeros(env!("CARGO_PKG_VERSION"));
+        if let Some(v) = version_instalada().filter(|v| numeros(v) > actual) {
+            return Some(json!({ "version": v, "lista": true }));
+        }
+        let v = pedir_version("curl", &["-sfL", "--max-time", "10", VERSIONES])?;
+        (numeros(&v) > actual).then(|| json!({ "version": v, "lista": false }))
+    });
+    r.await.map_err(|e| e.to_string())
 }
 
 /// Actualiza con el sistema de Fedora, que pide la contraseña en su propia ventana.
 #[tauri::command]
 async fn actualizar() -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(|| {
+    let r = tauri::async_runtime::spawn_blocking(|| {
         let r = std::process::Command::new("pkexec")
             .args(["dnf", "-y", "--refresh", "upgrade", "rumbix"])
             .output()
             .map_err(|e| e.to_string())?;
-        if r.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&r.stderr).trim().to_string()) }
-    })
-    .await
-    .map_err(|e| e.to_string())?
+        let hecha = version_instalada().is_some_and(|v| numeros(&v) > numeros(env!("CARGO_PKG_VERSION")));
+        if hecha { Ok(()) } else { Err(String::from_utf8_lossy(&r.stderr).trim().to_string()) }
+    });
+    r.await.map_err(|e| e.to_string())?
+}
+
+/// Cierra esta ventana y abre la versión recién instalada.
+#[tauri::command]
+fn reabrir(app: State<App>, ventana: tauri::AppHandle) -> Result<(), String> {
+    app.motor.lock().unwrap().pausado = true;
+    dj::guardar(&app.dj);
+    std::process::Command::new("sh")
+        .args(["-c", "sleep 0.7; exec \"$0\"", PROGRAMA])
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    ventana.exit(0);
+    Ok(())
 }
 
 fn main() {
+    let instalado = std::env::current_exe().is_ok_and(|p| p == std::path::Path::new(PROGRAMA));
     let dj = Arc::new(Mutex::new(Dj::abrir()));
     let (motor, _stream) = if std::env::var_os("RUMBIX_SIN_AUDIO").is_some() {
         (motor::salida_simulada(), None)
@@ -291,8 +321,8 @@ fn main() {
     let soltar = dj.clone();
     let al_salir = dj.clone();
     tauri::Builder::default()
-        .manage(App { dj, motor })
-        .invoke_handler(tauri::generate_handler![biblioteca, estado, onda, orden, agregar, carpeta_loca, version_nueva, actualizar])
+        .manage(App { dj, motor, instalado })
+        .invoke_handler(tauri::generate_handler![biblioteca, estado, onda, orden, agregar, carpeta_loca, version_nueva, actualizar, reabrir])
         .on_window_event(move |_, e| {
             if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = e {
                 dj::agregar(soltar.clone(), paths.clone());

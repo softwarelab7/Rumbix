@@ -398,15 +398,32 @@ for (const [id, k] of [['#aPista', 'pista'], ['#aLetra', 'letra']]) $(id).onclic
 };
 vestir();
 
-/* ---------- Versión nueva ---------- */
-pedir('version_nueva').then(v => {
-  if (!v) return;
-  const b = $('#nueva'); b.hidden = false; b.textContent = `Actualizar a ${v}`;
-  b.onclick = () => {
-    b.disabled = true; b.textContent = 'Actualizando…';
-    pedir('actualizar').then(() => b.textContent = 'Lista: cierra y abre Rumbix', e => { console.error(e); b.disabled = false; b.textContent = 'No se pudo. Intentar otra vez'; });
-  };
-}, console.error);
+/* ---------- Versión nueva: un toque actualiza, cierra y vuelve a abrir ---------- */
+const nueva = { v: null, estado: '', vista: 0 };
+function pintarNueva() {
+  const b = $('#nueva'), { v, estado } = nueva; b.hidden = !v; if (!v) return;
+  b.disabled = estado === 'va' || estado === 'abre';
+  b.textContent = { va: 'Actualizando…', abre: 'Abriendo la nueva…', seguro: 'La música se va a parar. ¿Seguir?', falla: 'No se pudo. Intentar otra vez' }[estado] ?? (v.lista ? `Abrir la versión ${v.version}` : `Actualizar a ${v.version}`);
+}
+async function buscarNueva() {
+  if (nueva.estado || nueva.vista && performance.now() - nueva.vista < 3e5) return;
+  nueva.vista = performance.now();
+  try { nueva.v = await pedir('version_nueva') ?? nueva.v; } catch (e) { console.error(e); }
+  pintarNueva();
+}
+$('#nueva').onclick = async () => {
+  // En plena fiesta un toque por error no debe callar la música: se confirma.
+  if (E?.sonando && !E.pausado && nueva.estado !== 'seguro') {
+    nueva.estado = 'seguro'; pintarNueva();
+    setTimeout(() => { if (nueva.estado === 'seguro') { nueva.estado = ''; pintarNueva(); } }, 6000);
+    return;
+  }
+  try {
+    if (!nueva.v.lista) { nueva.estado = 'va'; pintarNueva(); await pedir('actualizar'); }
+    nueva.estado = 'abre'; pintarNueva(); await pedir('reabrir');
+  } catch (e) { console.error(e); nueva.estado = 'falla'; pintarNueva(); }
+};
+buscarNueva(); setInterval(buscarNueva, 12e5); addEventListener('focus', buscarNueva);
 
 /* ---------- Medidor de fluidez (tecla F) ---------- */
 const tiempos = [];

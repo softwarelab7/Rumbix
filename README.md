@@ -11,7 +11,8 @@ con la que está sonando, hace la mezcla sola y tiene un modo **hora loca**.
 
 Queda en el menú de aplicaciones con su ícono. El paquete agrega su propia fuente de
 actualizaciones (`/etc/yum.repos.d/rumbix.repo`), así que las versiones nuevas llegan con
-las del sistema, con `sudo dnf upgrade`, o con el botón **Actualizar** que aparece en la app.
+las del sistema. Cuando hay una, en la app aparece el botón **Actualizar**: Fedora pide la contraseña en una ventana,
+y Rumbix se instala, se cierra y se vuelve a abrir.
 Los paquetes no llevan firma digital: la confianza depende de este repositorio y de la conexión segura con GitHub.
 
 Para quitarla: `sudo dnf remove rumbix`
