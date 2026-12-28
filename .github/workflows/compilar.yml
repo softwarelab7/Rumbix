@@ -1,25 +1,42 @@
-# Compila la app para Linux. Corre a mano (Actions > Compilar > Run workflow)
-# o al subir una etiqueta v*, para no gastar los minutos gratis de GitHub en cada cambio.
+# Con cada subida a main corre las pruebas. Si cambió la versión de ventana/Cargo.toml,
+# además arma el paquete de Fedora y lo publica en la rama `rpm`, de donde lo toma dnf.
 name: Compilar
 on:
-  workflow_dispatch:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths-ignore: ['**.md', 'marca/**']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: publicar
 jobs:
-  linux:
+  fedora:
     runs-on: ubuntu-latest
+    container: fedora:44
     steps:
+      - run: dnf -y install git gcc rust cargo pkgconf-pkg-config alsa-lib-devel webkit2gtk4.1-devel gtk3-devel librsvg2-devel openssl-devel rpm-build createrepo_c desktop-file-utils
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev libwebkit2gtk-4.1-dev librsvg2-dev
-      - run: rustup update stable && rustup default stable
-      - run: cargo test --release
-      - run: cargo build --release --workspace
-      # Si la cuenta no tiene espacio para guardarlos, la compilación sigue siendo válida.
-      - uses: actions/upload-artifact@v4
-        continue-on-error: true
-        with:
-          name: rumbix-linux
-          retention-days: 3
-          path: |
-            target/release/rumbix
-            target/release/ventana
+      - run: cargo test --release --locked --no-default-features
+      - run: cargo build --release --locked -p ventana
+      - name: Armar el paquete
+        run: |
+          V=$(sed -n 's/^version = "\(.*\)"/\1/p' ventana/Cargo.toml)
+          echo "V=$V" >> "$GITHUB_ENV"
+          desktop-file-validate empaque/rumbix.desktop
+          rpmbuild -bb --define "raiz $PWD" --define "version_app $V" --define "_rpmdir $PWD/sale" empaque/rumbix.spec
+          dnf -y install ./sale/x86_64/rumbix-$V-1.x86_64.rpm
+          ldd /usr/bin/rumbix | grep 'not found' && exit 1 || true
+      - name: Publicar si la versión es nueva
+        run: |
+          git config --global --add safe.directory '*'
+          URL="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
+          YA=$(git fetch -q --depth 1 origin rpm 2>/dev/null && git show FETCH_HEAD:version.txt || true)
+          if [ "$YA" = "$V" ]; then echo "La $V ya está publicada."; exit 0; fi
+          mkdir pub && cd pub
+          cp ../sale/x86_64/rumbix-$V-1.x86_64.rpm .
+          cp rumbix-$V-1.x86_64.rpm rumbix.rpm
+          createrepo_c --excludes rumbix.rpm .
+          echo "$V" > version.txt
+          git init -q -b rpm && git add -A
+          git -c user.name=Rumbix -c user.email=noreply@github.com commit -qm "Rumbix $V"
+          git push -f "$URL" rpm

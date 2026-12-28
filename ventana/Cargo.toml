@@ -1,6 +1,6 @@
 [package]
 name = "ventana"
-version = "0.4.1"
+version = "0.5.0"
 edition = "2024"
 description = "Ventana nueva de Rumbix, hecha con Tauri"
 

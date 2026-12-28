@@ -1,0 +1,7 @@
+[rumbix]
+name=Rumbix
+baseurl=https://raw.githubusercontent.com/softwarelab7/Rumbix/rpm/
+enabled=1
+gpgcheck=0
+metadata_expire=6h
+skip_if_unavailable=True

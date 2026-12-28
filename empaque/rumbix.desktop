@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Rumbix
+GenericName=Mezclador de música
+Comment=La fiesta se mezcla sola
+Exec=rumbix %F
+Icon=rumbix
+Terminal=false
+Categories=AudioVideo;Audio;Music;
+Keywords=dj;mezclar;fiesta;hora loca;
+StartupWMClass=rumbix

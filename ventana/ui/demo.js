@@ -94,6 +94,7 @@ if (!window.__TAURI__) window.DEMO = (() => {
       bpm: () => { de(a.ruta).bpm *= a.doble ? 2 : .5; E.rev++; },
       loca_ya: () => { E.loca = A.dura * 60; E.mezclarYa = true; mano = false; E.pausado = false; }, loca_fin: () => E.loca = null,
       loca_poner: () => i >= 0 ? l.splice(i, 1) : l.push(a.ruta),
+      loca_sin_carpeta: () => { A.carpeta = null; A.lista = l.filter(r => !['demo13', 'demo4'].includes(r)); },
       loca_mover: () => { const j = Math.max(0, Math.min(l.length - 1, i + a.hacia)); [l[i], l[j]] = [l[j], l[i]]; },
       loca_ordenar: () => l.sort((x, y) => de(x).energia - de(y).energia),
       loca_prendidas: () => bib.filter(c => c.prende > c.enfria && !l.includes(c.ruta)).forEach(c => l.push(c.ruta)),
@@ -104,6 +105,8 @@ if (!window.__TAURI__) window.DEMO = (() => {
     if (cmd === 'biblioteca') return { rev: E.rev, canciones: structuredClone(bib) };
     if (cmd === 'onda') { const d = E.decks[x.deck]; return d.ruta ? onda(de(d.ruta)) : null; }
     if (cmd === 'orden') return orden(x.que, x.a);
+    if (cmd === 'version_nueva') return null;
+    if (cmd === 'carpeta_loca') { A.carpeta = 'Hora Loca'; ['demo13', 'demo4'].forEach(r => A.lista.includes(r) || A.lista.push(r)); return; }
     if (cmd === 'agregar') { E.avisos = ['Esto es una demostración: en la app aquí eliges tu música.']; return; }
     paso();
     let falta = null;

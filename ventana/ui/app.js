@@ -221,6 +221,7 @@ const elige = (el, v) => { if (document.activeElement === el) return; if (![...e
 function loca(a) {
   elige($('#h'), a.hora % 12); elige($('#m'), a.minuto); elige($('#ap'), a.hora >= 12 ? 12 : 0); elige($('#dura'), a.dura); elige($('#corte'), a.corte);
   const on = E.loca != null; $('#locaYa').disabled = !canciones.length; pon($('#locaYa'), on ? 'Terminar' : '¡Arrancar ya!');
+  $('#locaCarpeta').hidden = !a.carpeta; $('#locaCarpeta span').textContent = `Carpeta: ${a.carpeta ?? ''}`; pon($('#sinCarpeta'), icono('quita')); $('#carpetaLoca').textContent = a.carpeta ? 'Cambiar carpeta' : 'Elegir carpeta';
   $('#elegirLoca').disabled = !canciones.length; $('#ordenar').hidden = a.lista.length < 2; $('#prendidas').hidden = !E.hayPrendidas; $('#locaVacia').hidden = !!a.lista.length;
   document.querySelectorAll('#ordenar,#prendidas').forEach(b => b.style.display = b.hidden ? 'none' : '');
   pon($('#locaLista'), a.lista.map((r, i) => { const c = porRuta.get(r); return `<li data-r="${esc(r)}"><span>${c ? esc(c.titulo) : 'Ya no está en la biblioteca'}</span><em>${c ? Math.round(c.bpm) : ''}</em><div><button data-m="-1" aria-label="Subir" ${i ? '' : 'disabled'}>${icono('sube')}</button><button data-m="1" aria-label="Bajar" ${i < a.lista.length - 1 ? '' : 'disabled'}>${icono('baja')}</button><button data-m="0" aria-label="Quitar">${icono('quita')}</button></div></li>`; }).join(''));
@@ -256,13 +257,17 @@ function papelillo() {
 
 /* ---------- Biblioteca: solo se crean las filas que se ven ---------- */
 const lista = $('#lista'), alto = $('#alto'), FILA = 56;
-let vista = [], por = 'titulo', reves = false, eligiendo = false;
+let vista = [], por = 'bpm', reves = false, eligiendo = false;
+try { [por, reves] = JSON.parse(localStorage.orden); } catch { /* primera vez, o sin almacenamiento */ }
 function filtrar() {
   const b = llano($('#buscar').value.trim());
   vista = canciones.filter(c => !b || llano(`${c.artista} ${c.titulo}`).includes(b));
-  vista.sort((x, y) => por === 'titulo' ? x.titulo.localeCompare(y.titulo, 'es') : por === 'energia' ? y.energia - x.energia : x[por] - y[por] || x.menor - y.menor);
+  vista.sort((x, y) => por === 'titulo' ? x.titulo.localeCompare(y.titulo, 'es') : por === 'energia' ? y.energia - x.energia : por === 'num' ? x.num - y.num || y.menor - x.menor || x.bpm - y.bpm : x.bpm - y.bpm || x.num - y.num);
   if (reves) vista.reverse();
-  document.querySelectorAll('#cab button').forEach(x => x.classList.toggle('si', x.dataset.o === por));
+  document.querySelectorAll('#cab button').forEach(x => {
+    const si = x.dataset.o === por; x.classList.toggle('si', si); x.setAttribute('aria-pressed', si);
+    pon(x.querySelector('i'), si ? icono(reves !== (por === 'energia') ? 'baja' : 'sube') : '');
+  });
   if (E) filas();
 }
 function filas() {
@@ -320,6 +325,7 @@ function votar(prendio, conOnda) {
 $('#prendio').onclick = () => votar(true, true); $('#enfrio').onclick = () => votar(false, true);
 $('#aviso').onclick = () => orden('avisos');
 $('#locaYa').onclick = e => { const r = e.currentTarget.getBoundingClientRect(); origen = [r.left + r.width / 2, r.top + r.height / 2]; orden(E.loca != null ? 'loca_fin' : 'loca_ya'); };
+$('#carpetaLoca').onclick = () => pedir('carpeta_loca').then(tic, console.error); $('#sinCarpeta').onclick = () => orden('loca_sin_carpeta');
 $('#ordenar').onclick = () => orden('loca_ordenar'); $('#prendidas').onclick = () => orden('loca_prendidas');
 document.querySelectorAll('.agregar button').forEach(b => b.onclick = () => pedir('agregar', { carpeta: b.dataset.que === 'carpeta' }).then(tic, console.error));
 const ajuste = (clave, valor) => orden('ajuste', { clave, valor });
@@ -329,7 +335,7 @@ for (const id of ['dura', 'corte']) $('#' + id).onchange = e => { e.target.blur(
 $('#m').onchange = e => { e.target.blur(); ajuste('minuto', +e.target.value); };
 $('#h').onchange = $('#ap').onchange = e => { e.target.blur(); ajuste('hora', +$('#h').value + +$('#ap').value); };
 $('#rumbo').onclick = e => { const b = e.target.closest('button'); if (b) ajuste('rumbo', b.dataset.v); };
-$('#cab').onclick = e => { const o = e.target.closest('button')?.dataset.o; if (o) { reves = por === o && !reves; por = o; filtrar(); } };
+$('#cab').onclick = e => { const o = e.target.closest('button')?.dataset.o; if (o) { reves = por === o && !reves; por = o; try { localStorage.orden = JSON.stringify([por, reves]); } catch { /* sin almacenamiento */ } lista.scrollTop = 0; filtrar(); } };
 $('#buscar').oninput = () => { lista.scrollTop = 0; filtrar(); };
 addEventListener('keydown', e => {
   if (e.key === 'Escape') { if (menu.hidden && eligiendo) elegirLoca(false); menu.hidden = true; return; }
@@ -338,6 +344,16 @@ addEventListener('keydown', e => {
   if (k === ' ' && !e.target.matches('button,input')) { e.preventDefault(); orden('alternar'); }
   else if (k === 'p') votar(true); else if (k === 'e') votar(false); else if (k === 'f') $('#fps').hidden = !$('#fps').hidden;
 });
+
+/* ---------- Versión nueva ---------- */
+pedir('version_nueva').then(v => {
+  if (!v) return;
+  const b = $('#nueva'); b.hidden = false; b.textContent = `Actualizar a ${v}`;
+  b.onclick = () => {
+    b.disabled = true; b.textContent = 'Actualizando…';
+    pedir('actualizar').then(() => b.textContent = 'Lista: cierra y abre Rumbix', e => { console.error(e); b.disabled = false; b.textContent = 'No se pudo. Intentar otra vez'; });
+  };
+}, console.error);
 
 /* ---------- Medidor de fluidez (tecla F) ---------- */
 const tiempos = [];

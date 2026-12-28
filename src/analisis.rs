@@ -80,6 +80,9 @@ pub struct Cancion {
     pub modificado: u64,
     #[serde(default)]
     pub version: u32,
+    /// Identifica el contenido del archivo, para reconocer copias en otra carpeta.
+    #[serde(default)]
+    pub huella: u64,
     pub titulo: String,
     pub artista: String,
     pub duracion: f32,
@@ -92,6 +95,61 @@ pub fn fecha_modificado(ruta: &Path) -> u64 {
         .ok()
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .map_or(0, |d| d.as_secs())
+}
+
+/// Resumen del archivo: tamaño y tres pedazos. Basta para reconocer una copia sin leerla toda.
+pub fn huella(ruta: &Path) -> u64 {
+    use std::io::{Read, Seek, SeekFrom};
+    const PEDAZO: u64 = 64 * 1024;
+    let leer = || -> std::io::Result<u64> {
+        let mut f = std::fs::File::open(ruta)?;
+        let largo = f.metadata()?.len();
+        let mut h = 0xcbf2_9ce4_8422_2325u64;
+        let mut mezclar = |bytes: &[u8]| {
+            for b in bytes {
+                h = (h ^ *b as u64).wrapping_mul(0x0100_0000_01b3);
+            }
+        };
+        mezclar(&largo.to_le_bytes());
+        let mut buf = Vec::new();
+        for desde in [0, largo / 2, largo.saturating_sub(PEDAZO)] {
+            f.seek(SeekFrom::Start(desde))?;
+            buf.clear();
+            f.by_ref().take(PEDAZO).read_to_end(&mut buf)?;
+            mezclar(&buf);
+        }
+        Ok(h.max(1))
+    };
+    leer().unwrap_or(0)
+}
+
+/// Quita la basura de las descargas: "Era Mentira(MP3_160K)" → "Era Mentira".
+fn limpiar(s: &str) -> String {
+    let mut s = s.trim();
+    while let Some((antes, resto)) = s.rsplit_once('(') {
+        let Some(dentro) = resto.strip_suffix(')') else { break };
+        let d = dentro.to_uppercase();
+        let calidad = d.trim_start_matches("MP3").trim_start_matches(['_', ' ', '-']).trim_end_matches("KBPS").trim_end_matches('K');
+        let es_calidad = d == "MP3" || (2..=3).contains(&calidad.len()) && calidad.chars().all(|c| c.is_ascii_digit());
+        if !es_calidad || antes.trim().is_empty() {
+            break;
+        }
+        s = antes.trim_end();
+    }
+    if s.contains(' ') { s.to_string() } else { s.replace('_', " ").trim().to_string() }
+}
+
+/// (artista, título) a partir de "03 - Artista - Título(MP3_160K)".
+fn partir_nombre(nombre: &str) -> (String, String) {
+    let n = limpiar(nombre);
+    let n = match n.split_once(" - ") {
+        Some((a, t)) if a.trim().chars().all(|c| c.is_ascii_digit()) => t.trim().to_string(),
+        _ => n,
+    };
+    match n.split_once(" - ") {
+        Some((a, t)) => (a.trim().to_string(), t.trim().to_string()),
+        None => (String::new(), n),
+    }
 }
 
 pub fn analizar_archivo(ruta: &Path) -> Result<Cancion, String> {
@@ -116,15 +174,13 @@ pub fn analizar_archivo(ruta: &Path) -> Result<Cancion, String> {
 
     // Sin etiquetas se usa el nombre del archivo, que suele ser "Artista - Título".
     let nombre = ruta.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-    let (art, tit) = match nombre.split_once(" - ") {
-        Some((a, t)) => (a.trim().to_string(), t.trim().to_string()),
-        None => (String::new(), nombre.clone()),
-    };
-    let no_vacio = |s: Option<String>| s.filter(|s| !s.is_empty());
+    let (art, tit) = partir_nombre(&nombre);
+    let no_vacio = |s: Option<String>| s.map(|s| limpiar(&s)).filter(|s| !s.is_empty());
     Ok(Cancion {
         ruta: ruta.to_string_lossy().into_owned(),
         modificado: fecha_modificado(ruta),
         version: VERSION,
+        huella: huella(ruta),
         titulo: no_vacio(etiquetas.titulo).unwrap_or(tit),
         artista: no_vacio(etiquetas.artista).unwrap_or(art),
         duracion: mono.len() as f32 / sr,
@@ -776,6 +832,17 @@ mod pruebas {
             .map(|r| a.golpes.iter().map(|g| (g - r).abs()).fold(9.0, f32::min))
             .fold(0.0, f32::max);
         assert!((a.bpm - 142.5).abs() < 2.5 && peor < 0.03, "{} BPM, error {peor}", a.bpm);
+    }
+
+    #[test]
+    fn nombres_de_descargas() {
+        let n = |s| { let (a, t) = partir_nombre(s); format!("{a}|{t}") };
+        assert_eq!(n("01 - La Dueña del Swing(MP3_160K)"), "|La Dueña del Swing");
+        assert_eq!(n("El amor que soñé - Rikarena(MP3_160K)"), "El amor que soñé|Rikarena");
+        assert_eq!(n("Cancioncitas de Amor CD 1 TRACK 1 (320)"), "|Cancioncitas de Amor CD 1 TRACK 1");
+        assert_eq!(n("Elvis Crespo - Suavemente (Merengue)"), "Elvis Crespo|Suavemente (Merengue)");
+        assert_eq!(n("Haddaway - What Is Love (7 Mix)"), "Haddaway|What Is Love (7 Mix)");
+        assert_eq!(n("25_Años,_25_Éxitos"), "|25 Años, 25 Éxitos");
     }
 
     #[test]

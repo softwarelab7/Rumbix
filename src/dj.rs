@@ -37,6 +37,9 @@ pub struct HoraLoca {
     /// Segundos por canción; 0 = canción completa.
     pub corte: u32,
     pub lista: Vec<String>,
+    /// Carpeta elegida para la hora loca y las canciones que llegaron por ella.
+    pub carpeta: Option<String>,
+    pub de_carpeta: Vec<String>,
 }
 
 impl Default for Ajustes {
@@ -53,7 +56,7 @@ impl Default for Ajustes {
 
 impl Default for HoraLoca {
     fn default() -> Self {
-        Self { programada: false, hora: 0, minuto: 0, dura_min: 60, corte: 90, lista: vec![] }
+        Self { programada: false, hora: 0, minuto: 0, dura_min: 60, corte: 90, lista: vec![], carpeta: None, de_carpeta: vec![] }
     }
 }
 
@@ -189,7 +192,11 @@ impl Dj {
         }
         // Primer "play": arranca con lo elegido o con algo suave de la biblioteca.
         if self.siguiente.is_none()
-            && let Some(c) = self.biblioteca.iter().min_by(|a, b| a.a.energia.total_cmp(&b.a.energia))
+            && let Some(c) = self.biblioteca.iter().min_by(|a, b| {
+                let p = |c: &Cancion| (self.ajustes.loca.lista.contains(&c.ruta), c.a.energia);
+                let (x, y) = (p(a), p(b));
+                x.0.cmp(&y.0).then(x.1.total_cmp(&y.1))
+            })
         {
             let r = c.ruta.clone();
             self.elegir(&r, true);
@@ -221,6 +228,24 @@ impl Dj {
             self.siguiente = None;
         }
         self.recalcular();
+    }
+
+    fn poner_de_carpeta(&mut self, ruta: &str) {
+        let l = &mut self.ajustes.loca;
+        if !l.lista.iter().any(|r| r == ruta) {
+            l.lista.push(ruta.to_string());
+            l.de_carpeta.push(ruta.to_string());
+            self.guardar_ajustes = true;
+        }
+    }
+
+    /// Deja de usar la carpeta: salen las canciones que llegaron por ella, no las elegidas a mano.
+    pub fn quitar_carpeta_loca(&mut self) {
+        let l = &mut self.ajustes.loca;
+        l.carpeta = None;
+        let de: HashSet<String> = l.de_carpeta.drain(..).collect();
+        l.lista.retain(|r| !de.contains(r));
+        self.guardar_ajustes = true;
     }
 
     pub fn quitar(&mut self, ruta: &str) {
@@ -301,8 +326,9 @@ impl Dj {
             return;
         };
         let rumbo = self.rumbo();
+        // Las de la hora loca se guardan para ese momento, no se gastan antes.
         let reservadas: HashSet<&String> =
-            if self.proxima_loca.is_some() { self.ajustes.loca.lista.iter().collect() } else { HashSet::new() };
+            if self.loca.is_none() { self.ajustes.loca.lista.iter().collect() } else { HashSet::new() };
         let calcular = |repetir: bool| {
             sugerir::sugerir(
                 &actual,
@@ -534,67 +560,159 @@ pub fn correr(dj: Arc<Mutex<Dj>>, motor: Arc<Mutex<Motor>>) {
     });
 }
 
+/// Todas las canciones que hay en unas carpetas o archivos, sin repetir rutas.
+fn encontrar(rutas: &[PathBuf]) -> Vec<PathBuf> {
+    let v: std::collections::BTreeSet<PathBuf> = rutas
+        .iter()
+        .flat_map(|r| walkdir::WalkDir::new(r).follow_links(true).into_iter().flatten())
+        .map(|e| e.into_path())
+        .filter(|p| {
+            let oculto = p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("._"));
+            let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase());
+            !oculto && p.is_file() && ext.is_some_and(|e| EXTENSIONES.contains(&e.as_str()))
+        })
+        .map(|p| p.canonicalize().unwrap_or(p))
+        .collect();
+    v.into_iter().collect()
+}
+
 /// Busca música en carpetas o archivos y la analiza en segundo plano.
 pub fn agregar(dj: Arc<Mutex<Dj>>, rutas: Vec<PathBuf>) {
     std::thread::spawn(move || {
-        let conocidas: HashMap<String, u64> = dj
-            .lock()
-            .unwrap()
-            .biblioteca
-            .iter()
-            .filter(|c| c.version == analisis::VERSION)
-            .map(|c| (c.ruta.clone(), c.modificado))
-            .collect();
-        let nuevas: VecDeque<PathBuf> = rutas
-            .iter()
-            .flat_map(|r| walkdir::WalkDir::new(r).follow_links(true).into_iter().flatten())
-            .map(|e| e.into_path())
-            .filter(|p| {
-                let oculto = p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("._"));
-                let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase());
-                !oculto && p.is_file() && ext.is_some_and(|e| EXTENSIONES.contains(&e.as_str()))
-            })
-            .filter(|p| {
-                conocidas.get(p.to_string_lossy().as_ref()) != Some(&analisis::fecha_modificado(p))
-            })
-            .collect();
-        if nuevas.is_empty() {
-            dj.lock().unwrap().avisos.push("No encontré canciones nuevas ahí.".into());
-            return;
+        let r = incorporar(&dj, &rutas, |_, _| {});
+        let mut d = dj.lock().unwrap();
+        if r.nuevas == 0 && r.total == 0 {
+            d.avisos.push("No encontré canciones ahí.".into());
+        } else if r.nuevas == 0 {
+            d.avisos.push("Todo eso ya estaba en tu música.".into());
+        } else if r.copias > 0 {
+            let s = if r.copias == 1 { "una canción repetida".into() } else { format!("{} canciones repetidas", r.copias) };
+            d.avisos.push(format!("Dejé por fuera {s}."));
         }
-        dj.lock().unwrap().progreso.total += nuevas.len();
-        let cola = Mutex::new(nuevas);
-        // Se deja un núcleo libre para que la música no se trabe mientras analiza.
-        let hilos = std::thread::available_parallelism().map_or(1, |n| n.get().saturating_sub(1)).clamp(1, 4);
-        std::thread::scope(|s| {
-            for _ in 0..hilos {
-                s.spawn(|| {
-                    loop {
-                        let Some(p) = cola.lock().unwrap().pop_front() else { break };
-                        let r = std::panic::catch_unwind(|| analisis::analizar_archivo(&p))
-                            .unwrap_or_else(|_| Err("archivo dañado".into()));
-                        let mut d = dj.lock().unwrap();
-                        d.progreso.hechas += 1;
-                        match r {
-                            Ok(c) => {
-                                d.biblioteca.retain(|x| x.ruta != c.ruta);
-                                d.biblioteca.push(Arc::new(c));
-                                d.guardar_biblioteca = true;
-                                d.revision += 1;
-                            }
-                            Err(e) => {
-                                let n = p.file_name().unwrap_or_default().to_string_lossy().into_owned();
-                                d.avisos.push(format!("No pude analizar «{n}»: {e}"));
-                            }
-                        }
-                        if d.progreso.hechas == d.progreso.total {
-                            d.progreso = Progreso::default();
-                        }
-                    }
-                });
+    });
+}
+
+/// La carpeta de la hora loca: sus canciones forman la lista. Las que ya estaban en la
+/// biblioteca (porque es una subcarpeta, o porque son copias) se usan sin duplicarlas.
+pub fn carpeta_loca(dj: Arc<Mutex<Dj>>, carpeta: PathBuf) {
+    std::thread::spawn(move || {
+        let carpeta = carpeta.canonicalize().unwrap_or(carpeta);
+        {
+            let mut d = dj.lock().unwrap();
+            d.quitar_carpeta_loca();
+            d.ajustes.loca.carpeta = Some(carpeta.to_string_lossy().into_owned());
+        }
+        let r = incorporar(&dj, std::slice::from_ref(&carpeta), |d, ruta| d.poner_de_carpeta(ruta));
+        let mut d = dj.lock().unwrap();
+        let orden = sugerir::ordenar(d.ajustes.loca.lista.iter().filter_map(|r| d.buscar(r)).map(|c| c.as_ref()).collect());
+        d.ajustes.loca.lista = orden;
+        d.guardar_ajustes = true;
+        if r.total == 0 {
+            d.avisos.push("Esa carpeta no tiene canciones.".into());
+        }
+    });
+}
+
+/// Al abrir la app: trae a la lista lo que se haya copiado en la carpeta desde la última vez.
+/// Lo que ya se conocía no se toca, para respetar lo que la persona quitó de la lista.
+pub fn revisar_carpeta_loca(dj: Arc<Mutex<Dj>>) {
+    std::thread::spawn(move || {
+        let Some(c) = dj.lock().unwrap().ajustes.loca.carpeta.clone().map(PathBuf::from) else { return };
+        let conocidas: HashSet<String> = dj.lock().unwrap().biblioteca.iter().map(|c| c.ruta.clone()).collect();
+        incorporar(&dj, &[c], |d, ruta| {
+            if !conocidas.contains(ruta) {
+                d.poner_de_carpeta(ruta);
             }
         });
     });
+}
+
+struct Incorporadas {
+    total: usize,
+    nuevas: usize,
+    copias: usize,
+}
+
+/// Analiza lo que falte y llama a `cada` con la ruta de cada canción ya en la biblioteca.
+fn incorporar(dj: &Mutex<Dj>, rutas: &[PathBuf], cada: impl Fn(&mut Dj, &str) + Sync) -> Incorporadas {
+    let halladas = encontrar(rutas);
+    let biblioteca = dj.lock().unwrap().biblioteca.clone();
+    let conocidas: HashMap<&str, &Arc<Cancion>> = biblioteca.iter().map(|c| (c.ruta.as_str(), c)).collect();
+    let mut huellas: HashMap<u64, String> = HashMap::new();
+    for c in &biblioteca {
+        let p = Path::new(&c.ruta);
+        if p.exists() {
+            let h = if c.huella == 0 { analisis::huella(p) } else { c.huella };
+            huellas.insert(h, c.ruta.clone());
+        }
+    }
+    let mut r = Incorporadas { total: halladas.len(), nuevas: 0, copias: 0 };
+    let (mut listas, mut nuevas) = (vec![], VecDeque::new());
+    for p in halladas {
+        let ruta = p.to_string_lossy().into_owned();
+        if let Some(c) = conocidas.get(ruta.as_str())
+            && c.version == analisis::VERSION
+            && c.modificado == analisis::fecha_modificado(&p)
+        {
+            listas.push(ruta);
+            continue;
+        }
+        let h = analisis::huella(&p);
+        match huellas.get(&h) {
+            Some(otra) if h != 0 && *otra != ruta => {
+                r.copias += 1;
+                listas.push(otra.clone());
+            }
+            _ => {
+                huellas.insert(h, ruta);
+                nuevas.push_back(p);
+            }
+        }
+    }
+    r.nuevas = nuevas.len();
+    {
+        let mut d = dj.lock().unwrap();
+        for l in &listas {
+            if d.buscar(l).is_some() {
+                cada(&mut d, l);
+            }
+        }
+        d.progreso.total += nuevas.len();
+    }
+    let cola = Mutex::new(nuevas);
+    // Se deja un núcleo libre para que la música no se trabe mientras analiza.
+    let hilos = std::thread::available_parallelism().map_or(1, |n| n.get().saturating_sub(1)).clamp(1, 4);
+    std::thread::scope(|s| {
+        for _ in 0..hilos {
+            s.spawn(|| {
+                loop {
+                    let Some(p) = cola.lock().unwrap().pop_front() else { break };
+                    let r = std::panic::catch_unwind(|| analisis::analizar_archivo(&p))
+                        .unwrap_or_else(|_| Err("archivo dañado".into()));
+                    let mut d = dj.lock().unwrap();
+                    d.progreso.hechas += 1;
+                    match r {
+                        Ok(c) => {
+                            let ruta = c.ruta.clone();
+                            d.biblioteca.retain(|x| x.ruta != ruta);
+                            d.biblioteca.push(Arc::new(c));
+                            d.guardar_biblioteca = true;
+                            d.revision += 1;
+                            cada(&mut d, &ruta);
+                        }
+                        Err(e) => {
+                            let n = p.file_name().unwrap_or_default().to_string_lossy().into_owned();
+                            d.avisos.push(format!("No pude analizar «{n}»: {e}"));
+                        }
+                    }
+                    if d.progreso.hechas == d.progreso.total {
+                        d.progreso = Progreso::default();
+                    }
+                }
+            });
+        }
+    });
+    r
 }
 
 #[cfg(test)]
@@ -745,6 +863,71 @@ mod pruebas {
         let mut t = Local::now();
         assert_eq!(avanzar(&dj, &m, &mut t, 70), [r[0].clone(), r[2].clone()]);
         assert_eq!(dj.lock().unwrap().avisos.len(), 1);
+    }
+
+    #[test]
+    fn la_carpeta_loca_no_duplica() {
+        let base = std::env::temp_dir().join(format!("rumbix-carpeta-{}", std::process::id()));
+        let loca = base.join("Musicá Fiesta/Hora Loca");
+        std::fs::create_dir_all(&loca).unwrap();
+        // Tonos distintos de 12 s con un golpe cada medio segundo.
+        let wav = |p: PathBuf, tono: f32| {
+            let n = 11025u32 * 12;
+            let mut b = b"RIFF".to_vec();
+            b.extend((36 + n * 2).to_le_bytes());
+            b.extend(b"WAVEfmt \x10\0\0\0\x01\0\x01\0");
+            b.extend(11025u32.to_le_bytes());
+            b.extend(22050u32.to_le_bytes());
+            b.extend(b"\x02\0\x10\0data");
+            b.extend((n * 2).to_le_bytes());
+            b.extend((0..n).flat_map(|i| {
+                let t = i as f32 / 11025.0;
+                let x = (t * tono * 6.283).sin() * (1.0 - (t % 0.5) * 1.8);
+                ((x * 12000.0) as i16).to_le_bytes()
+            }));
+            std::fs::write(p, b).unwrap();
+        };
+        let fiesta_dir = base.join("Musicá Fiesta");
+        wav(fiesta_dir.join("uno.wav"), 300.0);
+        wav(fiesta_dir.join("dos.wav"), 400.0);
+        wav(loca.join("tres.wav"), 500.0);
+        std::fs::copy(fiesta_dir.join("dos.wav"), loca.join("dos copia.wav")).unwrap();
+
+        let (dj, _, _) = fiesta("carpeta", &[]);
+        let dj = Arc::new(dj);
+        let esperar = |que: &dyn Fn(&Dj) -> bool| {
+            for _ in 0..400 {
+                if que(&dj.lock().unwrap()) {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            panic!("no terminó");
+        };
+        // Se agrega la carpeta grande, que ya trae adentro la de la hora loca.
+        agregar(dj.clone(), vec![fiesta_dir.clone()]);
+        esperar(&|d| !d.avisos.is_empty());
+        assert_eq!(dj.lock().unwrap().biblioteca.len(), 3, "la copia no cuenta");
+        // Ahora se escoge la subcarpeta: nada nuevo en la biblioteca, dos en la lista.
+        carpeta_loca(dj.clone(), loca.clone());
+        esperar(&|d| d.ajustes.loca.lista.len() == 2);
+        std::thread::sleep(Duration::from_millis(200));
+        {
+            let d = dj.lock().unwrap();
+            assert_eq!((d.biblioteca.len(), d.ajustes.loca.lista.len()), (3, 2));
+        }
+        // Se quita una a mano y se copia otra en la carpeta: al volver a abrir solo entra la nueva.
+        dj.lock().unwrap().ajustes.loca.lista.remove(0);
+        wav(loca.join("cuatro.wav"), 600.0);
+        revisar_carpeta_loca(dj.clone());
+        esperar(&|d| d.biblioteca.len() == 4);
+        std::thread::sleep(Duration::from_millis(200));
+        let mut d = dj.lock().unwrap();
+        assert_eq!(d.ajustes.loca.lista.len(), 2);
+        assert!(d.ajustes.loca.lista[1].ends_with("cuatro.wav"));
+        d.quitar_carpeta_loca();
+        assert!(d.ajustes.loca.lista.is_empty() && d.biblioteca.len() == 4);
+        std::fs::remove_dir_all(base).unwrap();
     }
 
     #[test]

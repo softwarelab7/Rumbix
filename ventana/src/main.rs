@@ -76,6 +76,7 @@ fn estado(app: State<App>) -> Value {
             "automatico": a.automatico, "mezcla": a.mezcla, "volumen": a.volumen, "rumbo": a.rumbo,
             "programada": a.loca.programada, "hora": a.loca.hora, "minuto": a.loca.minuto,
             "dura": a.loca.dura_min, "corte": a.loca.corte, "lista": a.loca.lista,
+            "carpeta": a.loca.carpeta.as_ref().map(|c| c.rsplit('/').next().unwrap_or(c)),
         },
     });
     let m = app.motor.lock().unwrap();
@@ -151,6 +152,7 @@ fn orden(app: State<App>, que: String, a: Value) -> Result<(), String> {
             }
             d.guardar_ajustes = true;
         }
+        "loca_sin_carpeta" => d.quitar_carpeta_loca(),
         "loca_mover" => {
             let (r, hacia) = (texto("ruta")?, numero("hacia")? as isize);
             let l = &mut d.ajustes.loca.lista;
@@ -217,6 +219,51 @@ async fn agregar(app: State<'_, App>, carpeta: bool) -> Result<(), String> {
     Ok(())
 }
 
+#[tauri::command]
+async fn carpeta_loca(app: State<'_, App>) -> Result<(), String> {
+    if let Some(f) = rfd::AsyncFileDialog::new().set_title("Carpeta de la hora loca").pick_folder().await {
+        dj::carpeta_loca(app.dj.clone(), f.path().to_path_buf());
+    }
+    Ok(())
+}
+
+/// Dónde se publican las versiones (rama `rpm` del repositorio).
+const VERSIONES: &str = "https://raw.githubusercontent.com/softwarelab7/Rumbix/rpm/version.txt";
+
+fn numeros(v: &str) -> Vec<u32> {
+    v.trim().split('.').filter_map(|n| n.parse().ok()).collect()
+}
+
+/// Una versión más nueva, si la hay. Solo pregunta cuando se instaló con el paquete de Fedora.
+#[tauri::command]
+async fn version_nueva() -> Option<String> {
+    if std::env::current_exe().ok()? != std::path::Path::new("/usr/bin/rumbix") {
+        return None;
+    }
+    tauri::async_runtime::spawn_blocking(|| {
+        let r = std::process::Command::new("curl").args(["-sfL", "--max-time", "10", VERSIONES]).output().ok()?;
+        let v = String::from_utf8(r.stdout).ok()?.trim().to_string();
+        let valida = r.status.success() && numeros(&v).len() == 3 && v.len() < 20;
+        (valida && numeros(&v) > numeros(env!("CARGO_PKG_VERSION"))).then_some(v)
+    })
+    .await
+    .ok()?
+}
+
+/// Actualiza con el sistema de Fedora, que pide la contraseña en su propia ventana.
+#[tauri::command]
+async fn actualizar() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let r = std::process::Command::new("pkexec")
+            .args(["dnf", "-y", "--refresh", "upgrade", "rumbix"])
+            .output()
+            .map_err(|e| e.to_string())?;
+        if r.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&r.stderr).trim().to_string()) }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 fn main() {
     let dj = Arc::new(Mutex::new(Dj::abrir()));
     let (motor, _stream) = if std::env::var_os("RUMBIX_SIN_AUDIO").is_some() {
@@ -237,11 +284,13 @@ fn main() {
         dj::agregar(dj.clone(), rutas);
     }
 
+    dj::revisar_carpeta_loca(dj.clone());
+
     let soltar = dj.clone();
     let al_salir = dj.clone();
     tauri::Builder::default()
         .manage(App { dj, motor })
-        .invoke_handler(tauri::generate_handler![biblioteca, estado, onda, orden, agregar])
+        .invoke_handler(tauri::generate_handler![biblioteca, estado, onda, orden, agregar, carpeta_loca, version_nueva, actualizar])
         .on_window_event(move |_, e| {
             if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = e {
                 dj::agregar(soltar.clone(), paths.clone());

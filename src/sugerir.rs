@@ -163,6 +163,7 @@ pub mod pruebas {
             ruta: ruta.into(),
             modificado: 0,
             version: crate::analisis::VERSION,
+            huella: 0,
             titulo: ruta.into(),
             artista: String::new(),
             duracion: 60.0,

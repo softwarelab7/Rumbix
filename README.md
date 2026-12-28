@@ -5,31 +5,31 @@
 App de escritorio para Linux, hecha en Rust, que analiza tu música, sugiere qué canción combina mejor
 con la que está sonando, hace la mezcla sola y tiene un modo **hora loca**.
 
-## Abrirla
+## Instalar en Fedora
 
-1. Instala Rust 1.95 o más nuevo desde <https://rustup.rs>.
-   - Fedora: `sudo dnf install gcc pkgconf-pkg-config alsa-lib-devel`
-   - Debian/Ubuntu: `sudo apt install build-essential pkg-config libasound2-dev`
-2. Abre una terminal en esta carpeta y corre:
+    sudo dnf install https://raw.githubusercontent.com/softwarelab7/Rumbix/rpm/rumbix.rpm
 
-       cargo run --release
+Queda en el menú de aplicaciones con su ícono. El paquete agrega su propia fuente de
+actualizaciones (`/etc/yum.repos.d/rumbix.repo`), así que las versiones nuevas llegan con
+las del sistema, con `sudo dnf upgrade`, o con el botón **Actualizar** que aparece en la app.
+Los paquetes no llevan firma digital: la confianza depende de este repositorio y de la conexión segura con GitHub.
 
-La primera vez tarda unos minutos porque compila todo. Después abre de una.
-El programa queda en `target/release/`.
+Para quitarla: `sudo dnf remove rumbix`
 
-## La ventana nueva (en prueba)
+## Compilarla
 
-Hay una segunda ventana, hecha con Tauri, con el diseño nuevo y animaciones. Usa el mismo motor
-y la misma biblioteca. No abras las dos a la vez.
+1. Instala lo necesario. Fedora:
+   `sudo dnf install git gcc rust cargo pkgconf-pkg-config alsa-lib-devel webkit2gtk4.1-devel gtk3-devel librsvg2-devel openssl-devel`
+2. Corre `cargo run --release -p ventana`
 
-1. Fedora: `sudo dnf install webkit2gtk4.1-devel gtk3-devel librsvg2-devel openssl-devel`
-   Debian/Ubuntu: `sudo apt install libwebkit2gtk-4.1-dev librsvg2-dev`
-2. Corre: `cargo run --release -p ventana`
-
-Con la tecla **F** aparece un medidor de fluidez. Si la ventana sale en blanco o va lenta, prueba:
-`WEBKIT_DISABLE_DMABUF_RENDERER=1 cargo run --release -p ventana`
-
+Con la tecla **F** aparece un medidor de fluidez. Si la ventana sale en blanco o va lenta, prueba
+`WEBKIT_DISABLE_DMABUF_RENDERER=1 rumbix`. La ventana anterior, hecha con egui, se abre con `cargo run --release`.
 `ventana/ui/index.html` también se abre en un navegador, con canciones inventadas y sin sonido.
+
+### Publicar una versión
+
+Sube el número en `ventana/Cargo.toml`, `ventana/tauri.conf.json` y `Cargo.toml`, y haz push a `main`.
+GitHub corre las pruebas, arma el paquete y lo publica en la rama `rpm`.
 
 ## Usarla
 
@@ -44,6 +44,8 @@ Con la tecla **F** aparece un medidor de fluidez. Si la ventana sale en blanco o
 - **Prendió** (tecla P) y **Enfrió** (tecla E): dile a la app cómo respondió la gente a lo que suena.
   Lo recuerda de una fiesta a otra. Toca de nuevo el mismo botón para quitar el voto.
 - **Hora loca**: arma la lista (en la ventana nueva, con **Elegir canciones**; en la anterior, con **+ Loca**), pon la hora y marca «Empieza sola a las».
+  También puedes elegir una **carpeta**: si ya está dentro de tu música, o tiene copias de canciones que ya agregaste, no se duplican.
+  Las canciones que copies ahí después entran solas al abrir la app. Lo que está en esta lista no suena antes de la hora loca.
   Siempre entra con un cruce corto de 4 segundos, para que se sienta el golpe; las demás se mezclan normal.
   Se activa una sola vez; para otra fiesta, vuelve a marcarla.
 - Clic en la onda para saltar. Barra espaciadora para pausar.

@@ -14,6 +14,7 @@
     <button data-que="carpeta">Agregar carpeta</button>
     <button data-que="canciones">Agregar canciones</button>
   </div>
+  <button id="nueva" class="fuerte" hidden></button>
   <p id="aviso" role="status"></p>
   <p id="cuenta"></p>
   <time id="reloj"></time>
@@ -45,7 +46,7 @@
       <input type="search" id="buscar" placeholder="Buscar" aria-label="Buscar en tu música">
     </div>
     <div class="cab" id="cab">
-      <button data-o="titulo">Canción</button><button data-o="bpm">BPM</button><button data-o="num">Tono</button><button data-o="energia">Energía</button>
+      <span>Ordenar por</span><button data-o="titulo">Nombre<i></i></button><button data-o="bpm">BPM<i></i></button><button data-o="num">Tono<i></i></button><button data-o="energia">Energía<i></i></button>
     </div>
     <div id="lista" tabindex="-1"><div id="alto"></div></div>
   </section>
@@ -76,12 +77,14 @@
         <label>Cada canción <select id="corte"></select></label>
       </div>
       <div class="fila" id="locaBotones">
+        <button id="carpetaLoca">Elegir carpeta</button>
         <button id="elegirLoca">Elegir canciones</button>
         <button id="ordenar">Ordenar para que peguen</button>
         <button id="prendidas">Agregar las que más prenden</button>
       </div>
+      <p id="locaCarpeta" hidden><span></span><button id="sinCarpeta" aria-label="Dejar de usar esta carpeta"></button></p>
       <ol id="locaLista"></ol>
-      <p id="locaVacia" class="tenue">Toca «Elegir canciones» para armar la lista. Si la dejas vacía, pone las más movidas y las que más han prendido.</p>
+      <p id="locaVacia" class="tenue">Elige una carpeta, o canciones sueltas. Si dejas la lista vacía, pone las más movidas y las que más han prendido.</p>
     </section>
   </aside>
 </main>
