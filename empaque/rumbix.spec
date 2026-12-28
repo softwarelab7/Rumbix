@@ -1,3 +1,4 @@
+# Con --define "llave ARCHIVO" incluye la llave pública y Fedora exige la firma desde ahí.
 # Empaca el programa ya compilado. Uso: rpmbuild -bb --define "raiz $PWD" --define "version_app X.Y.Z" empaque/rumbix.spec
 %global debug_package %{nil}
 Name:           rumbix
@@ -23,7 +24,15 @@ for t in 48 128 256 512; do
 done
 install -Dm644 %{raiz}/empaque/rumbix.repo %{buildroot}%{_sysconfdir}/yum.repos.d/rumbix.repo
 
+%if 0%{?llave:1}
+install -Dm644 %{llave} %{buildroot}%{_sysconfdir}/pki/rpm-gpg/RPM-GPG-KEY-rumbix
+sed -i 's|^gpgcheck=0|gpgcheck=1\ngpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-rumbix|' %{buildroot}%{_sysconfdir}/yum.repos.d/rumbix.repo
+%endif
+
 %files
+%if 0%{?llave:1}
+%{_sysconfdir}/pki/rpm-gpg/RPM-GPG-KEY-rumbix
+%endif
 %{_bindir}/rumbix
 %{_datadir}/applications/rumbix.desktop
 %{_datadir}/icons/hicolor/*/apps/rumbix.*

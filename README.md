@@ -13,7 +13,6 @@ Queda en el menú de aplicaciones con su ícono. El paquete agrega su propia fue
 actualizaciones (`/etc/yum.repos.d/rumbix.repo`), así que las versiones nuevas llegan con
 las del sistema. Cuando hay una, en la app aparece el botón **Actualizar**: Fedora pide la contraseña en una ventana,
 y Rumbix se instala, se cierra y se vuelve a abrir.
-Los paquetes no llevan firma digital: la confianza depende de este repositorio y de la conexión segura con GitHub.
 
 Para quitarla: `sudo dnf remove rumbix`
 
@@ -31,6 +30,10 @@ Con la tecla **F** aparece un medidor de fluidez. Si la ventana sale en blanco o
 
 Sube el número en `ventana/Cargo.toml`, `ventana/tauri.conf.json` y `Cargo.toml`, y haz push a `main`.
 GitHub corre las pruebas, arma el paquete y lo publica en la rama `rpm`.
+
+**Firma.** Si existe el secreto `RUMBIX_FIRMA`, el paquete sale firmado y desde esa versión Fedora rechaza los que no lo estén.
+La llave se crea una vez con `bash empaque/crear-firma.sh`. Quien controle la cuenta de GitHub también puede firmar,
+así que la verificación en dos pasos de la cuenta sigue siendo indispensable.
 
 ## Usarla
 

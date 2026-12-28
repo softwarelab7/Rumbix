@@ -14,16 +14,18 @@ jobs:
     runs-on: ubuntu-latest
     container: fedora:44
     steps:
-      - run: dnf -y install git gcc rust cargo pkgconf-pkg-config alsa-lib-devel webkit2gtk4.1-devel gtk3-devel librsvg2-devel openssl-devel rpm-build createrepo_c desktop-file-utils
+      - run: dnf -y install git gcc rust cargo pkgconf-pkg-config alsa-lib-devel webkit2gtk4.1-devel gtk3-devel librsvg2-devel openssl-devel rpm-build rpm-sign gnupg2 createrepo_c desktop-file-utils
       - uses: actions/checkout@v4
       - run: cargo test --release --locked --no-default-features
       - run: cargo build --release --locked -p ventana
-      - name: Armar el paquete
+      - name: Armar y firmar el paquete
+        env:
+          FIRMA: ${{ secrets.RUMBIX_FIRMA }}
         run: |
           V=$(sed -n 's/^version = "\(.*\)"/\1/p' ventana/Cargo.toml)
           echo "V=$V" >> "$GITHUB_ENV"
           desktop-file-validate empaque/rumbix.desktop
-          rpmbuild -bb --define "raiz $PWD" --define "version_app $V" --define "_rpmdir $PWD/sale" empaque/rumbix.spec
+          bash empaque/empacar.sh "$V" "$PWD/sale"
           dnf -y install ./sale/x86_64/rumbix-$V-1.x86_64.rpm
           ldd /usr/bin/rumbix | grep 'not found' && exit 1 || true
       - name: Publicar si la versión es nueva
