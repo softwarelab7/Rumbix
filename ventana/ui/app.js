@@ -92,7 +92,7 @@ function cuadro(ahora) {
     const m0 = Math.min(W < 700 ? .66 : .52, 42 / (d.altoT || 42)), s = m0 + (1 - m0) * grande, y = y0 + 13;
     d.el.style.transform = `translate3d(0,${y.toFixed(1)}px,0)`;
     d.h.style.transform = `scale(${s.toFixed(3)})`;
-    d.p.style.transform = `translate3d(0,${(d.altoT * s + 5).toFixed(1)}px,0)`;
+    d.p.style.transform = `translate3d(0,${((d.altoT - 4) * s + 3).toFixed(1)}px,0)`;
     const o = d.onda;
     if (!o || o.ruta !== d.ruta) return;
     g.save(); g.beginPath(); g.rect(izq, y0, W - izq, alto); g.clip();
@@ -115,7 +115,7 @@ function cuadro(ahora) {
     // Aguja, con un latido en cada golpe.
     const G = o.golpes; let lo = 0, hi = G.length; while (lo < hi) { const q = (lo + hi) >> 1; G[q] <= d.seg ? lo = q + 1 : hi = q; }
     const fase = lo && lo < G.length ? (d.seg - G[lo - 1]) / (G[lo] - G[lo - 1]) : 1, late = E.decks[i].sonando && !E.pausado ? Math.pow(1 - fase, 3) : 0;
-    g.fillStyle = '#fff1db'; g.fillRect(aguja - 1.5, y0, 3, base);
+    g.fillStyle = '#fff1db'; g.fillRect(aguja - (gl3 === 'barras' ? 1 : 1.5), y0, gl3 === 'barras' ? 2 : 3, base);
     g.beginPath(); g.arc(aguja, y0 + 9, 5 + (calma.matches ? 0 : 5 * late), 0, 7); g.fill();
     if (E.cita && i === E.activo) {
       const px = x(E.cita.en), nx = porRuta.get(E.siguiente);
@@ -126,7 +126,14 @@ function cuadro(ahora) {
         g.fillStyle = TINTA; g.fillText(t, px + 8, y0 + 26, 240);
       }
     }
-    if (conMini > .02) {
+    if (conMini > .02 && gl3 === 'barras') {
+      // La canción completa: una sola línea fina con su avance.
+      const my = y0 + alto - 16, mw = W - izq - 24, av = Math.min(1, Math.max(0, d.seg / o.duracion));
+      g.lineCap = 'round'; g.lineWidth = 4;
+      for (const [hasta, alfa] of [[1, .16], [av, 1]]) { g.globalAlpha = conMini * alfa; g.strokeStyle = alfa === 1 ? rgb(COLOR[i]) : trazo; g.beginPath(); g.moveTo(izq + 2, my); g.lineTo(izq + 2 + (mw - 4) * hasta, my); g.stroke(); }
+      g.globalAlpha = conMini; g.fillStyle = '#fff1db'; g.beginPath(); g.arc(izq + 2 + (mw - 4) * av, my, 6, 0, 7); g.fill(); g.globalAlpha = 1;
+      if (conMini > .9) miniZona = { deck: i, x: izq, w: mw, y: y0 + alto - 33, dur: o.duracion };
+    } else if (conMini > .02) {
       const my = y0 + alto - 17, mw = W - izq - 16, av = d.seg / o.duracion; g.fillStyle = trazo;
       for (const pasado of [1, 0]) {
         g.globalAlpha = conMini * (pasado ? .95 : .34); g.beginPath();
@@ -375,7 +382,7 @@ addEventListener('keydown', e => {
 });
 
 /* ---------- Apariencia ---------- */
-const gusto = { pista: 'laca', letra: 'funnel' };
+const gusto = { pista: 'barras', letra: 'funnel' };
 try { Object.assign(gusto, JSON.parse(localStorage.gusto)); } catch { /* primera vez, o sin almacenamiento */ }
 function vestir() {
   const m = ESCENA.poner(gusto.pista, $('#gl')); document.body.dataset.letra = gusto.letra;

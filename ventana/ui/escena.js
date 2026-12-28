@@ -2,7 +2,7 @@
 /* Las pistas en 3D/luz (WebGL2). app.js calcula posiciones y tiempos; aquí solo se dibuja.
    Si el equipo no tiene WebGL2, app.js sigue con el dibujo plano de siempre. */
 const ESCENA = (() => {
-  const N = 2048, ANTES = 512, MODOS = ['laca', 'relieve', 'polvo'];
+  const N = 2048, ANTES = 512, MODOS = ['barras', 'laca', 'relieve', 'polvo'];
   const cuerpo = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
 uniform sampler2D uT; uniform vec2 uR; uniform float uS, uK, uTi, uAg, uIz, uCr, uSe, uOla, uCal, uGolpe;
@@ -58,6 +58,36 @@ void main(){
   float ex=abs(p.y-se); col+=vec3(1,.97,.9)*exp(-ex*ex/3.)*.10*(1.+uOla*.12);
   float an=length(p-vec2(uAg,mix(uD[0].x,uD[1].x,uCr))); col=mix(col,uAnillo,uAn>0.?(1.-uAn)*.75*exp(-pow((an-uAn*uR.x*.55)/22.,2.)):0.);
   col+=(azar(p+fract(uTi))-.5)*.012; o=vec4(col,1);
+}`;
+
+  /* Barras: cápsulas de luz sobre fondo oscuro, con su reflejo. Limpia y fácil de leer. */
+  const barras = cuerpo + `uniform ivec2 uI; out vec4 o;
+/* Altura de una barra. La música de hoy viene pareja de volumen: se resalta el golpe. */
+float nivel(int d, float k, float S, int i0){
+  float m=0.,g=0.; for(int j=0;j<4;j++){ float s=(k*S+float(j)+.5-float(i0%int(S))+${ANTES}.)/${N}.; if(s<0.||s>1.) continue; vec4 t=texture(uT,vec2(s,(float(d)+.5)/2.)); m=max(m,t.r); g=max(g,t.a); }
+  return clamp(.10*m+.32*m*m*m+.62*pow(g,1.7),0.,1.);
+}
+void main(){
+  vec2 p=vec2(gl_FragCoord.x,uR.y*uK-gl_FragCoord.y)/uK; int d=p.y>uSe?1:0; float viv=uE[d].x; vec3 c=uC[d];
+  vec3 col=uTinta*.62;
+  for(int q=0;q<2;q++){ float y=(p.y-uD[q].x)/(uD[q].y*1.7), x=(p.x-uAg)/(uR.x*.36); col+=uC[q]*exp(-(x*x+y*y)*1.5)*(.05+.15*uE[q].x+.10*uE[q].y*uE[q].x); }
+  const float S=4.; int i0=d==0?uI.x:uI.y; float por=uD[d].w, paso=S/por, frac=uD[d].z-${ANTES}.-.5;
+  float m=(p.x-uAg)*por+frac+float(i0%int(S)), k=floor(m/S), cx=uAg+((k+.5)*S-float(i0%int(S))-frac)/por;
+  float suelo=uD[d].x+uD[d].y*.42, alto=uD[d].y*1.34, an=paso*.31, luz=0., llena=0., refl=0.;
+  for(float j=-1.;j<=1.;j++){
+    float x=cx+j*paso, cerca=exp(-pow((x-uAg)/34.,2.)), h=nivel(d,k+j,S,i0)*alto;
+    h=max(h*(1.+cerca*(.10+.20*uE[d].y)),an*1.2)*smoothstep(uIz-10.,uIz+50.,x); if(h<.5) continue;
+    float y=p.y-suelo, w=an*(1.+.28*cerca); vec2 q=vec2(p.x-x, y+clamp(-y,w,max(h-w,w)));
+    float s=length(q)-w; llena=max(llena,smoothstep(.6,-.6,s)); luz+=exp(-max(s,0.)*.17)*(.05+.22*cerca);
+    float yr=(p.y-suelo-5.)*2.4; vec2 r=vec2(p.x-x, yr-clamp(yr,w,max(h-w,w))); refl=max(refl,smoothstep(1.2,-1.2,length(r)-w)*step(suelo+4.,p.y)*exp(-(p.y-suelo-5.)/(uD[d].y*.26)));
+  }
+  float ant=smoothstep(3.,-3.,p.x-uAg), cerca=exp(-pow((p.x-uAg)/44.,2.)), sub=clamp((suelo-p.y)/alto,0.,1.);
+  vec3 b=mix(c*.72,mix(c,uCrema,.55),smoothstep(.05,.95,sub)); b=mix(b,uCrema,cerca*(.45+.45*uE[d].y));
+  b=mix(b,mix(uTinta,c,.40),ant*(1.-cerca*.7)); float f=mix(.50,1.,viv);
+  col+=c*luz*f*mix(1.,.35,ant); col=mix(col,b*f+uTinta*(1.-f)*.6,llena); col+=b*refl*.20*f;
+  col*=1.-.55*exp(-abs(p.y-uSe)/1.1)*(1.-step(.5,uOla));
+  if(uAn>0.){ float r=length(p-vec2(uAg,mix(uD[0].x,uD[1].x,uCr))); col=mix(col,uAnillo*1.1,(1.-uAn)*.6*exp(-pow((r-uAn*uR.x*.55)/18.,2.))); }
+  col+=(azar(p+fract(uTi))-.5)*.014; o=vec4(col,1);
 }`;
 
   /* 2. Relieve: la música como una cordillera que pasa bajo la aguja. */
@@ -156,6 +186,7 @@ void main(){
     return true;
   }
   const crear = {
+    barras: () => ({ a: programa(lleno, barras) }),
     laca: () => ({ a: programa(lleno, laca) }),
     relieve: () => ({ f: programa(lleno, cieloF), a: programa(relieveV, relieveF) }),
     polvo: () => ({ f: programa(lleno, cieloF), a: programa(polvoV, polvoF) }),
@@ -186,7 +217,7 @@ void main(){
     gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
     if (pr.f) { usar(pr.f); gl.drawArrays(gl.TRIANGLES, 0, 3); }
     usar(pr.a);
-    if (modo === 'laca') gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (modo === 'laca' || modo === 'barras') gl.drawArrays(gl.TRIANGLES, 0, 3);
     else if (modo === 'relieve') {
       gl.enable(gl.DEPTH_TEST); gl.clear(gl.DEPTH_BUFFER_BIT); const T = 2 * (MX + 1);
       for (const i of [0, 1]) if (q.decks[i].onda) { gl.uniform1i(pr.a.u.uDk, i); for (let f = 0; f < MZ; f++) gl.drawArrays(gl.TRIANGLE_STRIP, f * T, T); }

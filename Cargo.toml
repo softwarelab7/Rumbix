@@ -1,6 +1,6 @@
 [package]
 name = "rumbix"
-version = "0.6.0"
+version = "0.6.1"
 edition = "2024"
 description = "App que mezcla música sola, sugiere la siguiente canción y tiene hora loca"
 
