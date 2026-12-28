@@ -1,4 +1,4 @@
-# Reglas de diseño del Mezclador
+# Reglas de diseño de Rumbix
 
 Una sola especificación para toda la ventana. Los valores viven como variables al comienzo de
 `ui/estilo.css`; si algo nuevo necesita un número, se toma de aquí.

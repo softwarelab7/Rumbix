@@ -1,15 +1,15 @@
 [package]
 name = "ventana"
-version = "0.3.4"
+version = "0.4.0"
 edition = "2024"
-description = "Ventana nueva del Mezclador, hecha con Tauri"
+description = "Ventana nueva de Rumbix, hecha con Tauri"
 
 [build-dependencies]
 tauri-build = "2"
 
 [dependencies]
 chrono = "0.4.46"
-mezclador = { path = "..", default-features = false }
+rumbix = { path = "..", default-features = false }
 rfd = "0.18.0"
 serde_json = "1.0.157"
 tauri = { version = "2", features = ["custom-protocol"] }

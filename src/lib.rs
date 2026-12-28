@@ -1,4 +1,4 @@
-//! El motor del Mezclador: análisis, sugerencias, mezcla y hora loca.
+//! El motor de Rumbix: análisis, sugerencias, mezcla y hora loca.
 //! Lo usan las dos ventanas: la de egui (`src/main.rs`) y la de Tauri (`ventana/`).
 
 pub mod analisis;

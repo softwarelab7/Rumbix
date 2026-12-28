@@ -1,13 +1,13 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Mezclador",
-  "version": "0.3.4",
-  "identifier": "co.mezclador.app",
+  "productName": "Rumbix",
+  "version": "0.4.0",
+  "identifier": "co.rumbix.app",
   "build": { "frontendDist": "ui" },
   "app": {
     "withGlobalTauri": true,
     "windows": [
-      { "title": "Mezclador", "width": 1280, "height": 820, "minWidth": 760, "minHeight": 620, "backgroundColor": "#0f1c1e" }
+      { "title": "Rumbix", "width": 1280, "height": 820, "minWidth": 760, "minHeight": 620, "backgroundColor": "#0f1c1e" }
     ],
     "security": {
       "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost"

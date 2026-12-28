@@ -18,8 +18,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         continue-on-error: true
         with:
-          name: mezclador-linux
+          name: rumbix-linux
           retention-days: 3
           path: |
-            target/release/mezclador
+            target/release/rumbix
             target/release/ventana

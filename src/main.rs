@@ -3,12 +3,12 @@ mod ui;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use mezclador::{analisis, dj, motor};
+use rumbix::{analisis, dj, motor};
 
 fn main() -> eframe::Result {
     let args: Vec<String> = std::env::args().skip(1).collect();
 
-    // `mezclador analizar cancion.mp3 …` muestra el análisis sin abrir la ventana.
+    // `rumbix analizar cancion.mp3 …` muestra el análisis sin abrir la ventana.
     if args.first().is_some_and(|a| a == "analizar") {
         for r in &args[1..] {
             match analisis::analizar_archivo(Path::new(r)) {
@@ -30,7 +30,7 @@ fn main() -> eframe::Result {
     }
 
     let dj = Arc::new(Mutex::new(dj::Dj::abrir()));
-    let (motor, _stream) = if std::env::var_os("MEZCLADOR_SIN_AUDIO").is_some() {
+    let (motor, _stream) = if std::env::var_os("RUMBIX_SIN_AUDIO").is_some() {
         (motor::salida_simulada(), None)
     } else {
         match motor::abrir_salida() {
@@ -52,14 +52,14 @@ fn main() -> eframe::Result {
 
     let opciones = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
-            .with_title("Mezclador")
+            .with_title("Rumbix")
             .with_inner_size([1280.0, 800.0])
             .with_min_inner_size([1040.0, 680.0]),
         ..Default::default()
     };
     let d = dj.clone();
     let r = eframe::run_native(
-        "mezclador",
+        "rumbix",
         opciones,
         Box::new(move |cc| Ok(Box::new(ui::Ventana::nueva(cc, d, motor)))),
     );

@@ -1,15 +1,15 @@
-//! Ventana del Mezclador en Tauri. La pantalla (carpeta `ui`) solo pinta y manda órdenes:
+//! Ventana de Rumbix en Tauri. La pantalla (carpeta `ui`) solo pinta y manda órdenes:
 //! todo lo que decide y suena sigue en el motor de Rust.
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use chrono::Local;
-use mezclador::analisis::Cancion;
-use mezclador::audio::EXTENSIONES;
-use mezclador::dj::{self, Dj};
-use mezclador::motor::{self, Motor};
-use mezclador::sugerir::{self, Rumbo};
+use rumbix::analisis::Cancion;
+use rumbix::audio::EXTENSIONES;
+use rumbix::dj::{self, Dj};
+use rumbix::motor::{self, Motor};
+use rumbix::sugerir::{self, Rumbo};
 use serde_json::{Value, json};
 use tauri::{DragDropEvent, State, WindowEvent};
 
@@ -219,7 +219,7 @@ async fn agregar(app: State<'_, App>, carpeta: bool) -> Result<(), String> {
 
 fn main() {
     let dj = Arc::new(Mutex::new(Dj::abrir()));
-    let (motor, _stream) = if std::env::var_os("MEZCLADOR_SIN_AUDIO").is_some() {
+    let (motor, _stream) = if std::env::var_os("RUMBIX_SIN_AUDIO").is_some() {
         (motor::salida_simulada(), None)
     } else {
         match motor::abrir_salida() {

@@ -99,9 +99,9 @@ pub struct Dj {
 }
 
 fn carpeta_datos() -> PathBuf {
-    std::env::var_os("MEZCLADOR_DATOS")
+    std::env::var_os("RUMBIX_DATOS")
         .map(PathBuf::from)
-        .or_else(|| dirs::data_dir().map(|d| d.join("mezclador")))
+        .or_else(|| dirs::data_dir().map(|d| d.join("rumbix")))
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
@@ -128,6 +128,12 @@ pub fn proxima(ahora: DateTime<Local>, hora: u32, minuto: u32) -> Option<DateTim
 
 impl Dj {
     pub fn abrir() -> Self {
+        // La app se llamaba Mezclador: si hay datos con ese nombre, se conservan.
+        if let Some(base) = dirs::data_dir()
+            && !base.join("rumbix").exists()
+        {
+            let _ = std::fs::rename(base.join("mezclador"), base.join("rumbix"));
+        }
         let ajustes: Ajustes = leer("ajustes.json").unwrap_or_default();
         let biblioteca: Vec<Cancion> = leer("biblioteca.json").unwrap_or_default();
         let mut dj = Self {
@@ -598,7 +604,7 @@ mod pruebas {
 
     /// Crea WAV cortos de verdad para probar el recorrido completo sin tarjeta de sonido.
     fn fiesta(nombre: &str, datos: &[(&str, f32, f32)]) -> (Mutex<Dj>, Mutex<Motor>, Vec<String>) {
-        let dir = std::env::temp_dir().join(format!("mezclador-{nombre}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("rumbix-{nombre}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let mut dj = Dj {
             biblioteca: vec![],

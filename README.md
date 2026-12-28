@@ -1,4 +1,4 @@
-# Mezclador
+# Rumbix
 
 App de escritorio para Linux, hecha en Rust, que analiza tu música, sugiere qué canción combina mejor
 con la que está sonando, hace la mezcla sola y tiene un modo **hora loca**.

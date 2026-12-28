@@ -9,10 +9,10 @@ use eframe::egui::{
     StrokeKind, TextEdit, Ui, Vec2, pos2, vec2,
 };
 
-use mezclador::analisis::{Cancion, Tonalidad};
-use mezclador::dj::{self, Dj};
-use mezclador::motor::{Cita, Motor};
-use mezclador::sugerir::{self, Rumbo};
+use rumbix::analisis::{Cancion, Tonalidad};
+use rumbix::dj::{self, Dj};
+use rumbix::motor::{Cita, Motor};
+use rumbix::sugerir::{self, Rumbo};
 
 const FONDO: Color32 = Color32::from_rgb(20, 17, 15);
 const PANEL: Color32 = Color32::from_rgb(31, 27, 24);
@@ -156,7 +156,7 @@ impl Ventana {
 
     fn barra(&mut self, ui: &mut Ui, d: &mut Dj) {
         ui.horizontal(|ui| {
-            ui.label(RichText::new("Mezclador").size(20.0).strong());
+            ui.label(RichText::new("Rumbix").size(20.0).strong());
             ui.add_space(12.0);
             if ui.button("Agregar carpeta").clicked()
                 && let Some(p) = rfd::FileDialog::new().pick_folder()
@@ -165,7 +165,7 @@ impl Ventana {
             }
             if ui.button("Agregar canciones").clicked()
                 && let Some(v) =
-                    rfd::FileDialog::new().add_filter("Música", mezclador::audio::EXTENSIONES).pick_files()
+                    rfd::FileDialog::new().add_filter("Música", rumbix::audio::EXTENSIONES).pick_files()
             {
                 dj::agregar(self.dj.clone(), v);
             }

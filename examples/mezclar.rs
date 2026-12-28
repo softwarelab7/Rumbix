@@ -2,7 +2,7 @@
 //! `cargo run --release --example mezclar -- a.mp3 b.mp3 salida.wav [segundo de a donde empezar]`
 use std::{path::Path, sync::Arc};
 
-use mezclador::{analisis::analizar_archivo, audio::Pista, motor::Motor};
+use rumbix::{analisis::analizar_archivo, audio::Pista, motor::Motor};
 
 fn main() -> Result<(), String> {
     let v: Vec<String> = std::env::args().skip(1).collect();

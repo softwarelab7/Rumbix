@@ -2881,22 +2881,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "mezclador"
-version = "0.3.4"
-dependencies = [
- "chrono",
- "cpal",
- "dirs 6.0.0",
- "eframe",
- "rfd",
- "rustfft",
- "serde",
- "serde_json",
- "symphonia",
- "walkdir 3.1.1",
-]
-
-[[package]]
 name = "mime"
 version = "0.3.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4137,6 +4121,22 @@ dependencies = [
  "wayland-protocols",
  "web-sys",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "rumbix"
+version = "0.4.0"
+dependencies = [
+ "chrono",
+ "cpal",
+ "dirs 6.0.0",
+ "eframe",
+ "rfd",
+ "rustfft",
+ "serde",
+ "serde_json",
+ "symphonia",
+ "walkdir 3.1.1",
 ]
 
 [[package]]
@@ -5634,11 +5634,11 @@ dependencies = [
 
 [[package]]
 name = "ventana"
-version = "0.3.4"
+version = "0.4.0"
 dependencies = [
  "chrono",
- "mezclador",
  "rfd",
+ "rumbix",
  "serde_json",
  "tauri",
  "tauri-build",
