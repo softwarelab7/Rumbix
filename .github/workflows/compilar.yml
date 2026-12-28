@@ -1,10 +1,15 @@
-# Compila la app para Windows, Mac y Linux en cada subida.
+# Compila la app para Windows, Mac y Linux. Corre a mano (Actions > Compilar > Run workflow)
+# o al subir una etiqueta v*, para no gastar los minutos gratis de GitHub en cada cambio.
 # Los programas listos quedan en la pestaña Actions, dentro de cada ejecución.
 name: Compilar
-on: [push, workflow_dispatch]
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
 jobs:
   compilar:
     strategy:
+      fail-fast: false
       matrix:
         os: [windows-latest, macos-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
@@ -15,8 +20,11 @@ jobs:
       - run: rustup update stable && rustup default stable
       - run: cargo test --release
       - run: cargo build --release --workspace
+      # Si la cuenta no tiene espacio para guardarlos, la compilación sigue siendo válida.
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
+          retention-days: 3
           name: mezclador-${{ runner.os }}
           path: |
             target/release/mezclador
