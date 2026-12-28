@@ -83,12 +83,17 @@ pub fn puntuar(actual: &Cancion, otra: &Cancion, rumbo: Rumbo) -> (f32, String) 
 
     let dif = otra.a.energia - actual.a.energia;
     let energia = match rumbo {
-        Rumbo::Calmar => 1.0 - ((dif + 1.0).abs() / 4.0).min(1.0),
+        // Si la persona pide un cambio, ir al lado contrario casi no suma.
+        Rumbo::Calmar => 1.0 - ((dif + 1.2).abs() / 2.2).min(1.0),
         Rumbo::Mantener => 1.0 - (dif.abs() / 4.0).min(1.0),
-        Rumbo::Subir => 1.0 - ((dif - 1.0).abs() / 4.0).min(1.0),
+        Rumbo::Subir => 1.0 - ((dif - 1.2).abs() / 2.2).min(1.0),
         Rumbo::Tope => (otra.a.energia - 1.0) / 9.0,
     };
-    let (pr, pt, pe) = if rumbo == Rumbo::Tope { (40.0, 15.0, 45.0) } else { (50.0, 30.0, 20.0) };
+    let (pr, pt, pe) = match rumbo {
+        Rumbo::Tope => (40.0, 15.0, 45.0),
+        Rumbo::Mantener => (50.0, 30.0, 20.0),
+        Rumbo::Calmar | Rumbo::Subir => (42.0, 20.0, 38.0),
+    };
     let mut puntos = pr * ritmo + pt * tono + pe * energia;
 
     // Dos seguidas del mismo artista solo si de verdad combinan mucho mejor.
@@ -206,6 +211,15 @@ pub mod pruebas {
         assert_eq!(orden(Pista::default()), "a");
         assert_eq!(orden(Pista { prende: 2, enfria: 0 }), "b");
         assert_eq!(orden(Pista { prende: 2, enfria: 2 }), "a");
+    }
+
+    #[test]
+    fn calmar_de_verdad_calma() {
+        let actual = cancion("actual", 100.0, 9, true, 7.0);
+        let v = [cancion("sube", 100.0, 9, true, 8.5), cancion("baja", 103.0, 4, true, 5.8)];
+        let primera = |r| sugerir(&actual, v.iter(), r, |_| true, |_| Pista::default(), 2)[0].ruta.clone();
+        assert_eq!(primera(Rumbo::Calmar), "baja");
+        assert_eq!(primera(Rumbo::Subir), "sube");
     }
 
     #[test]

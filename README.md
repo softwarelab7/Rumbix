@@ -41,9 +41,12 @@ GitHub corre las pruebas, arma el paquete y lo publica en la rama `rpm`.
 - La mezcla espera el comienzo de la próxima **frase** (bloque de unos 16 golpes) para que el cambio suene natural.
   Con «Mezclar ya» ves cuántos segundos faltan; tócalo otra vez para que entre de inmediato.
   Las rayitas bajo la onda marcan las frases: entre más alta, más cambia la canción ahí.
+- **Apariencia** cambia cómo se ve la pista (Laca, Relieve, Polvo de luz o Plana) y la letra. Si tu equipo va lento, usa **Plana**.
+- **¿Cómo sigue la fiesta?** Más suave, Igual o Más movida: cambia cuánto pesa la energía al escoger la siguiente.
+- El **tono** sale en turquesa cuando pega con la canción que suena.
 - **Prendió** (tecla P) y **Enfrió** (tecla E): dile a la app cómo respondió la gente a lo que suena.
   Lo recuerda de una fiesta a otra. Toca de nuevo el mismo botón para quitar el voto.
-- **Hora loca**: arma la lista (en la ventana nueva, con **Elegir canciones**; en la anterior, con **+ Loca**), pon la hora y marca «Empieza sola a las».
+- **Hora loca** se abre como un panel desde la derecha: arma la lista (en la ventana nueva, con **Elegir canciones**; en la anterior, con **+ Loca**), pon la hora y marca «Empieza sola a las».
   También puedes elegir una **carpeta**: si ya está dentro de tu música, o tiene copias de canciones que ya agregaste, no se duplican.
   Las canciones que copies ahí después entran solas al abrir la app. Lo que está en esta lista no suena antes de la hora loca.
   Siempre entra con un cruce corto de 4 segundos, para que se sienta el golpe; las demás se mezclan normal.
@@ -57,7 +60,7 @@ GitHub corre las pruebas, arma el paquete y lo publica en la rama `rpm`.
 |---|---|---|
 | Ritmo | 50 | Diferencia de BPM; acepta el doble y la mitad |
 | Tonalidad | 30 | Distancia en la rueda de Camelot |
-| Energía | 20 | Calmar, mantener o subir |
+| Energía | 20 (38 si pides más suave o más movida) | Calmar, mantener o subir |
 
 Lo que marques con **Prendió** y **Enfrió** suma o resta hasta 30 puntos (45 en la hora loca).
 Con un solo voto cambia poco; se va afirmando con cada fiesta.

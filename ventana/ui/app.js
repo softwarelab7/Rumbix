@@ -11,13 +11,16 @@ const I = {
   nieve: '<path d="M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9M9.500 4.500 12 7l2.500-2.500M9.500 19.500 12 17l2.500 2.500"/>',
   sube: '<path d="m6 14 6-6 6 6"/>', baja: '<path d="m6 10 6 6 6-6"/>', quita: '<path d="M7 7l10 10M17 7 7 17"/>',
   listo: '<path d="m5 12.5 4.500 4.500L19 7.500" stroke-width="3"/>',
+  lado: '<path d="m14 6-6 6 6 6"/>',
   mas: '<path d="M12 5.500v.01M12 12v.01M12 18.500v.01" stroke-width="3.500"/>',
 };
 const icono = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const reloj = s => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`;
 const llano = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-const tono = c => `<span class="tono" title="${esc(c.tono)}" style="--h:${(c.num - 1) * 30};--s:${c.menor ? 62 : 82}%">${esc(c.camelot)}</span>`;
+// El color del tono dice una sola cosa: pega (turquesa) o no con la que está sonando.
+const pega = c => { const a = E && porRuta.get(E.sonando); if (!a || a === c) return false; const d = Math.min((a.num - c.num + 12) % 12, (c.num - a.num + 12) % 12); return !d || d === 1 && a.menor === c.menor; };
+const tono = c => { const p = pega(c); return `<span class="tono${p ? ' pega' : ''}" title="${esc(c.tono)}${p ? ': su tono pega con la que suena' : ''}">${esc(c.camelot)}</span>`; };
 // Escribe solo si cambió: evita trabajo y no corta animaciones ni el foco.
 const pon = (el, html) => { if (el._h !== html) { el._h = html; el.innerHTML = html; return true; } };
 
@@ -39,7 +42,7 @@ async function tic() {
 setInterval(tic, 100);
 
 /* ---------- Tablero ---------- */
-const lienzo = $('#lienzo'), g = lienzo.getContext('2d', { alpha: false });
+const lienzo = $('#lienzo'), g = lienzo.getContext('2d');
 let W = 0, H = 0, cruce = 0, anillos = [], miniZona = null;
 new ResizeObserver(() => {
   const r = lienzo.getBoundingClientRect(), k = Math.min(devicePixelRatio || 1, 2);
@@ -70,20 +73,23 @@ function cuadro(ahora) {
   const izq = W < 700 ? W * .47 : Math.min(360, Math.max(150, W * .285)), aguja = izq + (W - izq) * .24;
   const vivo = [1 - cruce, cruce];
 
+  const gl3 = !quieto && ESCENA.modo, oscura = gl3 && gl3 !== 'laca'; document.body.classList.toggle('oscura', !!oscura);
+  g.clearRect(0, 0, W, H);
   const fondo = COLOR.map((c, i) => rgb(mezcla(mezcla(c, [15, 28, 30], .34), c, quieto ? 1 : vivo[i])));
-  g.fillStyle = fondo[0]; g.fillRect(0, 0, W, H);
+  if (!gl3) { g.fillStyle = fondo[0]; g.fillRect(0, 0, W, H); }
   // La costura es pintura fresca: solo se mueve mientras los colores se están mezclando.
   const ola = calma.matches ? 0 : Math.sin(Math.PI * cruce) * 13;
   const borde = x => costura + ola * (Math.sin(x * .011 + ahora * .0016) * .65 + Math.sin(x * .027 - ahora * .0023) * .35);
   g.beginPath(); g.moveTo(0, H); g.lineTo(0, borde(0));
   if (ola > .3) for (let x = 0; x <= W + 12; x += 12) g.lineTo(x, borde(x)); else g.lineTo(W, costura);
-  g.lineTo(W, H); g.fillStyle = fondo[1]; g.fill();
+  g.lineTo(W, H); g.fillStyle = fondo[1]; if (!gl3) g.fill();
+  if (gl3) tablero3d(ahora, { costura, izq, aguja, vivo, ola, gordo, flaco });
 
   miniZona = null;
   D.forEach((d, i) => {
     const y0 = i ? costura : 0, alto = i ? H - costura : costura, grande = (alto - flaco) / (gordo - flaco || 1);
     // Texto: el título crece con su carril, sin recalcular la página.
-    const m0 = W < 700 ? .66 : .52, s = m0 + (1 - m0) * grande, y = y0 + 13;
+    const m0 = Math.min(W < 700 ? .66 : .52, 42 / (d.altoT || 42)), s = m0 + (1 - m0) * grande, y = y0 + 13;
     d.el.style.transform = `translate3d(0,${y.toFixed(1)}px,0)`;
     d.h.style.transform = `scale(${s.toFixed(3)})`;
     d.p.style.transform = `translate3d(0,${(d.altoT * s + 5).toFixed(1)}px,0)`;
@@ -92,10 +98,10 @@ function cuadro(ahora) {
     g.save(); g.beginPath(); g.rect(izq, y0, W - izq, alto); g.clip();
     const conMini = Math.max(0, (grande - .5) * 2), base = alto - 30 * conMini, cy = y0 + base / 2, amp = base / 2 - 9, pps = W < 700 ? 74 : 104;
     // Frases: dónde empieza cada bloque.
-    g.fillStyle = TINTA; const x = t => aguja + (t - d.seg) / d.vel * pps;
-    for (const [t, f] of o.frases) { const px = x(t); if (px > izq - 4 && px < W + 4) { g.globalAlpha = .14 + .3 * f; g.fillRect(px - 1, y0, 2, base); } }
+    const trazo = oscura ? '#fff1db' : TINTA; g.fillStyle = trazo; const x = t => aguja + (t - d.seg) / d.vel * pps;
+    for (const [t, f] of o.frases) { const px = x(t); if (px > izq - 4 && px < W + 4) { g.globalAlpha = gl3 ? .10 + .22 * f : .14 + .3 * f; g.fillRect(px - 1, y0, gl3 ? 1.5 : 2, base); } }
     const paso = 3, dx = paso / o.hz / d.vel * pps, k0 = Math.floor((d.seg - (aguja - izq) / pps * d.vel) * o.hz / paso) - 1, n = Math.ceil((W - izq) / dx) + 3;
-    for (const [datos, alfa, ancho] of [[o.todo, .42, .66], [o.graves, 1, .66]]) for (const pasado of [1, 0]) {
+    if (!gl3) for (const [datos, alfa, ancho] of [[o.todo, .42, .66], [o.graves, 1, .66]]) for (const pasado of [1, 0]) {
       g.beginPath(); g.globalAlpha = alfa * (pasado ? .5 : 1);
       for (let k = k0; k < k0 + n; k++) {
         const j = k * paso; if (j < 0 || j >= datos.length) continue;
@@ -115,13 +121,13 @@ function cuadro(ahora) {
       const px = x(E.cita.en), nx = porRuta.get(E.siguiente);
       if (px < W + 200) {
         g.fillStyle = rgb(COLOR[1 - i]); g.fillRect(px - 2, y0, 4, base);
-        const t = `Entra ${nx ? nx.titulo : ''}`; g.font = '700 14px Hanken, sans-serif';
+        const t = `Entra ${nx ? nx.titulo : ''}`; g.font = `700 14px ${getComputedStyle(document.body).fontFamily}`;
         const w = Math.min(g.measureText(t).width + 20, 260); g.beginPath(); g.roundRect(px - 2, y0 + 8, w, 26, [0, 7, 7, 0]); g.fill();
         g.fillStyle = TINTA; g.fillText(t, px + 8, y0 + 26, 240);
       }
     }
     if (conMini > .02) {
-      const my = y0 + alto - 17, mw = W - izq - 16, av = d.seg / o.duracion; g.fillStyle = TINTA;
+      const my = y0 + alto - 17, mw = W - izq - 16, av = d.seg / o.duracion; g.fillStyle = trazo;
       for (const pasado of [1, 0]) {
         g.globalAlpha = conMini * (pasado ? .95 : .34); g.beginPath();
         for (let k = 0; k < mw / 3; k++) { const q = k * 3 / mw; if ((q < av) !== !!pasado) continue; const h = Math.max(1, o.mini[Math.floor(q * o.mini.length)] / 255 * 11); g.rect(izq + k * 3, my - h, 2, h * 2); }
@@ -133,10 +139,21 @@ function cuadro(ahora) {
   });
   // Prendió / Enfrió: una onda que sale de la aguja.
   anillos = anillos.filter(a => ahora - a.t < 700);
-  for (const a of anillos) {
+  if (!gl3) for (const a of anillos) {
     const p = (ahora - a.t) / 700, e = 1 - Math.pow(1 - p, 4), cy = cruce > .5 ? costura + (H - costura) / 2 : costura / 2;
     g.globalAlpha = (1 - p) * .8; g.strokeStyle = a.color; g.lineWidth = 26 * (1 - p) + 2; g.beginPath(); g.arc(aguja, cy, 20 + e * W * .5, 0, 7); g.stroke(); g.globalAlpha = 1;
   }
+}
+/** Le pasa a la gráfica lo que necesita de cada deck. */
+function tablero3d(ahora, m) {
+  const pps = W < 700 ? 74 : 104, an = anillos.at(-1);
+  ESCENA.pintar({ W, H, ...m, cruce, t: ahora / 1000, calma: calma.matches, anillo: an && { color: an.color, p: Math.min(1, (ahora - an.t) / 700) },
+    decks: D.map((d, i) => {
+      const y0 = i ? m.costura : 0, alto = i ? H - m.costura : m.costura, grande = (alto - m.flaco) / (m.gordo - m.flaco || 1), base = alto - 30 * Math.max(0, (grande - .5) * 2);
+      const o = d.onda?.ruta === d.ruta ? d.onda : null; let fase = 1;
+      if (o && E.decks[i].sonando && !E.pausado) { const G = o.golpes; let lo = 0, hi = G.length; while (lo < hi) { const q = (lo + hi) >> 1; G[q] <= d.seg ? lo = q + 1 : hi = q; } if (lo && lo < G.length) fase = (d.seg - G[lo - 1]) / (G[lo] - G[lo - 1]); }
+      return { onda: o, seg: d.seg, vel: d.vel || 1, pps, cy: y0 + base / 2, amp: base / 2 - 9, pie: y0 + base - 5, vivo: m.vivo[i], fase, late: Math.pow(1 - fase, 3) };
+    }) });
 }
 requestAnimationFrame(cuadro);
 lienzo.onclick = e => { const r = lienzo.getBoundingClientRect(), x = e.clientX - r.left, z = miniZona; if (z && e.clientY - r.top > z.y && e.clientY - r.top < z.y + 34 && x >= z.x) orden('saltar', { deck: z.deck, seg: Math.min(1, (x - z.x) / z.w) * z.dur }); };
@@ -187,9 +204,9 @@ function pintar() {
 }
 
 function sugerencias() {
-  const caja = $('#sugerencias'), v = E.sugerencias.map(s => [s, porRuta.get(s.ruta)]).filter(x => x[1]);
+  const caja = $('#sugerencias'), v = E.sugerencias.map(s => [s, porRuta.get(s.ruta)]).filter(x => x[1]).sort((x, y) => (y[0].ruta === E.siguiente) - (x[0].ruta === E.siguiente));
   const clave = v.map(([s]) => s.ruta).join('|'), antes = new Map([...caja.querySelectorAll('.sug')].map(b => [b.dataset.r, b.offsetTop]));
-  const html = v.map(([s, c]) => `<button class="sug${s.ruta === E.siguiente ? ' elegida' : ''}" data-r="${esc(s.ruta)}" title="Clic para que sea la siguiente"><span class="pts">${Math.round(s.puntos)}</span><span class="dos"><strong>${esc(c.titulo)}</strong><small>${s.ruta === E.siguiente ? 'Sigue esta: ' : ''}${esc(s.motivo)}</small></span><span class="lado"><span class="bpm">${Math.round(c.bpm)}</span>${tono(c)}</span></button>`).join('')
+  const html = v.map(([s, c]) => `<button class="sug${s.ruta === E.siguiente ? ' elegida' : ''}" data-r="${esc(s.ruta)}" title="Clic para que sea la siguiente"><span class="pts">${Math.round(s.puntos)}</span><span class="dos"><strong>${esc(c.titulo)}</strong><small>${s.ruta === E.siguiente ? (E.manual ? 'La elegiste tú: ' : 'Sigue esta: ') : ''}${esc(s.motivo)}</small></span><span class="lado"><span class="bpm">${Math.round(c.bpm)}</span>${tono(c)}</span></button>${s.ruta === E.siguiente && E.manual ? '<button class="soltar" data-soltar>Que vuelva a escoger Rumbix</button>' : ''}`).join('')
     || `<p class="tenue">${!canciones.length ? 'Cuando algo esté sonando, aquí verás las tres que mejor combinan.' : !E.sonando ? 'Dale Empezar o elige una canción de la lista.' : 'Agrega más canciones para tener qué sugerir.'}</p>`;
   if (!pon(caja, html) || caja.clave === clave) return;
   caja.clave = clave;
@@ -220,11 +237,15 @@ const elige = (el, v) => { if (document.activeElement === el) return; if (![...e
 
 function loca(a) {
   elige($('#h'), a.hora % 12); elige($('#m'), a.minuto); elige($('#ap'), a.hora >= 12 ? 12 : 0); elige($('#dura'), a.dura); elige($('#corte'), a.corte);
-  const on = E.loca != null; $('#locaYa').disabled = !canciones.length; pon($('#locaYa'), on ? 'Terminar' : '¡Arrancar ya!');
+  const on = E.loca != null; for (const b of [$('#locaYa'), $('#locaYa2')]) { b.disabled = !canciones.length; pon(b, on ? 'Terminar' : '¡Arrancar ya!'); }
+  const n = a.lista.length, hora = `${a.hora % 12 || 12}:${String(a.minuto).padStart(2, '0')} ${a.hora >= 12 ? 'p. m.' : 'a. m.'}`;
+  $('#locaResumen').textContent = [n ? `${n} ${n === 1 ? 'canción' : 'canciones'}` : 'Sin lista todavía', a.programada && `empieza a las ${hora}`].filter(Boolean).join(' · ');
+  pon($('#abrirLoca i'), icono('lado')); pon($('#cerrarLoca'), icono('quita'));
+  pon($('#locaCurva'), a.lista.map(r => { const c = porRuta.get(r); return `<i style="--e:${c ? c.energia * 10 : 0}%"></i>`; }).join('')); $('#locaCurva').hidden = n < 2;
   $('#locaCarpeta').hidden = !a.carpeta; $('#locaCarpeta span').textContent = `Carpeta: ${a.carpeta ?? ''}`; pon($('#sinCarpeta'), icono('quita')); $('#carpetaLoca').textContent = a.carpeta ? 'Cambiar carpeta' : 'Elegir carpeta';
   $('#elegirLoca').disabled = !canciones.length; $('#ordenar').hidden = a.lista.length < 2; $('#prendidas').hidden = !E.hayPrendidas; $('#locaVacia').hidden = !!a.lista.length;
   document.querySelectorAll('#ordenar,#prendidas').forEach(b => b.style.display = b.hidden ? 'none' : '');
-  pon($('#locaLista'), a.lista.map((r, i) => { const c = porRuta.get(r); return `<li data-r="${esc(r)}"><span>${c ? esc(c.titulo) : 'Ya no está en la biblioteca'}</span><em>${c ? Math.round(c.bpm) : ''}</em><div><button data-m="-1" aria-label="Subir" ${i ? '' : 'disabled'}>${icono('sube')}</button><button data-m="1" aria-label="Bajar" ${i < a.lista.length - 1 ? '' : 'disabled'}>${icono('baja')}</button><button data-m="0" aria-label="Quitar">${icono('quita')}</button></div></li>`; }).join(''));
+  pon($('#locaLista'), a.lista.map((r, i) => { const c = porRuta.get(r); return `<li data-r="${esc(r)}"><span class="dos"><strong>${c ? esc(c.titulo) : 'Ya no está en la biblioteca'}</strong><small>${c ? esc(c.artista) : ''}</small></span><em>${c ? Math.round(c.bpm) : ''}</em><div><button data-m="-1" aria-label="Subir" ${i ? '' : 'disabled'}>${icono('sube')}</button><button data-m="1" aria-label="Bajar" ${i < a.lista.length - 1 ? '' : 'disabled'}>${icono('baja')}</button><button data-m="0" aria-label="Quitar">${icono('quita')}</button></div></li>`; }).join(''));
   if (locaAntes === null) document.body.classList.toggle('fiesta', on); else if (locaAntes !== on) on ? estallar() : apagar();
   locaAntes = on;
 }
@@ -296,12 +317,20 @@ function abrirMenu(ruta, x, y) {
   menu.style.cssText = `left:${px}px;top:${py}px;--ox:${x - px}px;--oy:${y - py}px`; menu.firstChild.focus({ focusVisible: false });
 }
 addEventListener('pointerdown', e => { if (!menu.contains(e.target)) menu.hidden = true; });
+/* ---------- Panel de la hora loca: entra desde la derecha ---------- */
+function cajon(si) {
+  document.body.classList.toggle('abierto', si); $('#cajon').inert = !si; $('#abrirLoca').setAttribute('aria-expanded', si);
+  if (!si && eligiendo && innerWidth > 860) elegirLoca(false);
+  if (si) $('#cerrarLoca').focus({ focusVisible: false }); else $('#abrirLoca').focus({ focusVisible: false });
+}
+$('#abrirLoca').onclick = () => cajon(true); $('#cerrarLoca').onclick = () => cajon(false);
 // Elegir para la hora loca es un modo aparte: fuera de él, ningún toque en la lista la cambia.
 function elegirLoca(si) {
   eligiendo = si; document.body.classList.toggle('eligiendo', si);
   $('#listo').hidden = !si; $('#tituloLista').textContent = si ? 'Elige para la hora loca' : 'Tu música';
   $('#elegirLoca').textContent = si ? 'Terminar de elegir' : 'Elegir canciones';
   filas();
+  if (si && innerWidth <= 860) cajon(false);
   if (si && innerWidth <= 860) $('#biblioteca').scrollIntoView({ behavior: calma.matches ? 'auto' : 'smooth' });
 }
 $('#elegirLoca').onclick = () => elegirLoca(!eligiendo); $('#listo').onclick = () => elegirLoca(false);
@@ -313,7 +342,7 @@ alto.onclick = e => {
 };
 alto.ondblclick = e => { const r = e.target.closest('.can')?.dataset.r; if (r && !eligiendo && !e.target.closest('button')) orden('elegir', { ruta: r, ya: true }); };
 alto.oncontextmenu = e => { const r = e.target.closest('.can')?.dataset.r; e.preventDefault(); if (r && !eligiendo) abrirMenu(r, e.clientX, e.clientY); };
-$('#sugerencias').onclick = e => { const b = e.target.closest('.sug'); if (b) { volar(b.dataset.r, b); orden('elegir', { ruta: b.dataset.r, ya: false }); } };
+$('#sugerencias').onclick = e => { if (e.target.closest('[data-soltar]')) return void orden('soltar'); const b = e.target.closest('.sug'); if (b) { volar(b.dataset.r, b); orden('elegir', { ruta: b.dataset.r, ya: false }); } };
 $('#locaLista').onclick = e => { const b = e.target.closest('button'), ruta = e.target.closest('li')?.dataset.r; if (b) +b.dataset.m ? orden('loca_mover', { ruta, hacia: +b.dataset.m }) : orden('loca_poner', { ruta }); };
 $('#play').onclick = () => orden('alternar'); $('#mezclar').onclick = () => orden('mezclar');
 function votar(prendio, conOnda) {
@@ -324,7 +353,7 @@ function votar(prendio, conOnda) {
 }
 $('#prendio').onclick = () => votar(true, true); $('#enfrio').onclick = () => votar(false, true);
 $('#aviso').onclick = () => orden('avisos');
-$('#locaYa').onclick = e => { const r = e.currentTarget.getBoundingClientRect(); origen = [r.left + r.width / 2, r.top + r.height / 2]; orden(E.loca != null ? 'loca_fin' : 'loca_ya'); };
+$('#locaYa').onclick = $('#locaYa2').onclick = e => { const r = e.currentTarget.getBoundingClientRect(); origen = [r.left + r.width / 2, r.top + r.height / 2]; orden(E.loca != null ? 'loca_fin' : 'loca_ya'); };
 $('#carpetaLoca').onclick = () => pedir('carpeta_loca').then(tic, console.error); $('#sinCarpeta').onclick = () => orden('loca_sin_carpeta');
 $('#ordenar').onclick = () => orden('loca_ordenar'); $('#prendidas').onclick = () => orden('loca_prendidas');
 document.querySelectorAll('.agregar button').forEach(b => b.onclick = () => pedir('agregar', { carpeta: b.dataset.que === 'carpeta' }).then(tic, console.error));
@@ -338,12 +367,29 @@ $('#rumbo').onclick = e => { const b = e.target.closest('button'); if (b) ajuste
 $('#cab').onclick = e => { const o = e.target.closest('button')?.dataset.o; if (o) { reves = por === o && !reves; por = o; try { localStorage.orden = JSON.stringify([por, reves]); } catch { /* sin almacenamiento */ } lista.scrollTop = 0; filtrar(); } };
 $('#buscar').oninput = () => { lista.scrollTop = 0; filtrar(); };
 addEventListener('keydown', e => {
-  if (e.key === 'Escape') { if (menu.hidden && eligiendo) elegirLoca(false); menu.hidden = true; return; }
+  if (e.key === 'Escape') { if (!menu.hidden) menu.hidden = true; else if (!$('#aspecto').hidden) aspecto(false); else if (eligiendo) elegirLoca(false); else if (document.body.classList.contains('abierto')) cajon(false); return; }
   if (e.target.matches('input[type=search],select') || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
   const k = e.key.toLowerCase();
   if (k === ' ' && !e.target.matches('button,input')) { e.preventDefault(); orden('alternar'); }
   else if (k === 'p') votar(true); else if (k === 'e') votar(false); else if (k === 'f') $('#fps').hidden = !$('#fps').hidden;
 });
+
+/* ---------- Apariencia ---------- */
+const gusto = { pista: 'laca', letra: 'funnel' };
+try { Object.assign(gusto, JSON.parse(localStorage.gusto)); } catch { /* primera vez, o sin almacenamiento */ }
+function vestir() {
+  const m = ESCENA.poner(gusto.pista, $('#gl')); document.body.dataset.letra = gusto.letra;
+  for (const [id, v] of [['#aPista', m ?? 'plana'], ['#aLetra', gusto.letra]]) document.querySelectorAll(id + ' button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v));
+  document.fonts.ready.then(() => D.forEach(d => d.altoT = d.h.offsetHeight));
+}
+function aspecto(si) { $('#aspecto').hidden = !si; $('#verAspecto').setAttribute('aria-expanded', si); }
+$('#verAspecto').onclick = () => aspecto($('#aspecto').hidden);
+addEventListener('pointerdown', e => { if (!e.target.closest('#aspecto,#verAspecto')) aspecto(false); });
+for (const [id, k] of [['#aPista', 'pista'], ['#aLetra', 'letra']]) $(id).onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  gusto[k] = b.dataset.v; vestir(); try { localStorage.gusto = JSON.stringify(gusto); } catch { /* sin almacenamiento */ }
+};
+vestir();
 
 /* ---------- Versión nueva ---------- */
 pedir('version_nueva').then(v => {

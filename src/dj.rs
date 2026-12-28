@@ -205,6 +205,15 @@ impl Dj {
         motor.lock().unwrap().pausado = false;
     }
 
+    /// Suelta la canción elegida a mano para que la app vuelva a escoger.
+    pub fn soltar(&mut self) {
+        self.siguiente = None;
+        self.mezclar_ya = false;
+        self.sin_esperar = false;
+        self.recalcular();
+        self.decidir();
+    }
+
     pub fn iniciar_loca(&mut self, ahora: DateTime<Local>) {
         let l = &self.ajustes.loca;
         self.loca = Some(LocaActiva {

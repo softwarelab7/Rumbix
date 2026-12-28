@@ -9,9 +9,10 @@ Una sola especificación para toda la ventana. Los valores viven como variables 
 | Letra | 13 auxiliar, 15 texto, 18 títulos y cifras, 22 marca (`--l1` a `--l4`). Los títulos de los decks crecen con la pantalla | Mínimos de Apple (10 pt en Mac, 11 pt en iPhone); la escala es propia |
 | Controles | 36 px con ratón, 44 px los principales y todo lo que se toca con el dedo (`--c1`, `--c2`) | Apple y Fluent 2: 44 × 44 al tocar |
 | Contraste | Texto normal 4,5 a 1 como mínimo, también en modo hora loca | WCAG AA, citada por Apple |
+| Tono | La ficha es neutra; turquesa significa una sola cosa: pega con la que suena | Propia |
 | Color | Nunca es la única señal: lo elegido dice «Sigue», los votos llevan icono y texto | Apple |
 | Esquinas | 4 fichas, 8 controles y filas, 12 menús (`--r1` a `--r3`) | Propia |
 | Movimiento | Botones y paneles por debajo de 300 ms; un solo momento grande, la hora loca. Con «reducir movimiento» no hay vuelos, papelillo ni telón | Apple y las guías de Emil Kowalski |
 
 Lo que es propio y no se cambia por parecerse a otra plataforma: el tablero amarillo y turquesa,
-el rosado de la hora loca, y la letra Anybody en los títulos.
+el rosado de la hora loca, y el logo en Anybody. La letra de la app se escoge en Apariencia; la de fábrica es Funnel.

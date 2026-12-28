@@ -62,6 +62,7 @@ fn estado(app: State<App>) -> Value {
     let fijo = json!({
         "rev": d.revision,
         "sonando": d.sonando.as_ref().map(|c| &c.ruta),
+        "manual": d.siguiente.as_ref().is_some_and(|s| s.1),
         "siguiente": d.siguiente.as_ref().map(|s| &s.0),
         "sugerencias": sug,
         "mezclarYa": d.mezclar_ya,
@@ -131,6 +132,7 @@ fn orden(app: State<App>, que: String, a: Value) -> Result<(), String> {
         }
         "votar" => d.votar(&texto("ruta")?, si("prendio")?),
         "elegir" => d.elegir(&texto("ruta")?, si("ya")?),
+        "soltar" => d.soltar(),
         "saltar" => {
             let k = numero("deck")? as usize;
             app.motor.lock().unwrap().saltar(k.min(1), numero("seg")?);

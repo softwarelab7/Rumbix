@@ -52,6 +52,7 @@ if (!window.__TAURI__) window.DEMO = (() => {
     if (!E.pausado) for (const d of E.decks) if (d.sonando) d.seg += dt * d.vel;
     E.nivel = E.pausado ? 0 : .5 + .3 * Math.random();
     if (E.loca != null && (E.loca -= dt) <= 0) E.loca = null;
+    E.manual = mano;
     let s = bib.filter(c => c.ruta !== E.sonando && !E.yaSonaron.includes(c.ruta)).map(c => puntuar(cual, c)).sort((a, b) => b.puntos - a.puntos);
     if (!s.length) E.yaSonaron = [E.sonando];
     E.sugerencias = s.slice(0, 3);
@@ -89,6 +90,7 @@ if (!window.__TAURI__) window.DEMO = (() => {
         if (pre === true) c.prende--; if (pre === false) c.enfria--; E.voto = null;
         if (pre !== a.prendio) { a.prendio ? c.prende++ : c.enfria++; E.voto = [a.ruta, a.prendio]; } E.rev++; },
       elegir: () => { E.siguiente = a.ruta; mano = true; if (a.ya) E.mezclarYa = true; },
+      soltar: () => { mano = false; E.mezclarYa = E.sinEsperar = false; E.siguiente = null; E.cita = null; },
       saltar: () => { E.decks[a.deck].seg = a.seg; E.cita = null; }, avisos: () => E.avisos = [],
       quitar: () => { if (a.ruta !== E.sonando) { bib.splice(bib.indexOf(de(a.ruta)), 1); E.rev++; if (i >= 0) l.splice(i, 1); } },
       bpm: () => { de(a.ruta).bpm *= a.doble ? 2 : .5; E.rev++; },
