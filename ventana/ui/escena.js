@@ -7,21 +7,24 @@ const ESCENA = (() => {
 precision highp float; precision highp sampler2D;
 uniform sampler2D uT; uniform vec2 uR; uniform float uK, uTi, uAg, uBaja; uniform vec3 uFon; uniform vec4 uAn;
 uniform vec4 uD[2]; /* muestra bajo la aguja, muestras por px, presencia, latido */
+uniform vec2 uL[2]; /* carril: desde abajo, y alto */
+uniform vec4 uM[2]; /* de dónde a dónde aparece y se va */
 uniform vec2 uG[2]; /* golpe bajo la aguja, golpes por px */
 out vec4 o; const vec3 CRE=vec3(1.,.945,.859);
 vec4 son(int d,float x){ float s=(uD[d].x+(x-uAg)*uD[d].y)/4096.; return texture(uT,vec2(clamp(s,.0002,.9998),(float(d)+.5)/2.)); }
 vec4 sua(int d,float x,float a){ return (son(d,x)*3.+(son(d,x-a)+son(d,x+a))*2.4+(son(d,x-a*2.)+son(d,x+a*2.))*1.2+(son(d,x-a*3.)+son(d,x+a*3.))*.5)/11.2; }
 float az(float n){ return fract(sin(n*91.345+3.1)*47453.5453); }
 #define ALTO (uR.y-uBaja)
+float pres(int d,float x){ return uD[d].z*smoothstep(uM[d].x,uM[d].y,x)*(1.-smoothstep(uM[d].z,uM[d].w,x)); }
 /* el anillo de color de «prendió» y los efectos, que se abre desde la aguja */
 float ola(float x){ return uAn.a*exp(-pow((abs(x-uAg)-(1.-uAn.a)*uR.x*.6)/60.,2.)); }
 `;
   const FORMAS = {
     seda: `
-void main(){ vec2 p=gl_FragCoord.xy/uK; vec3 c=uFon; float cy=uR.y*.5+uBaja*.5; const int H=34;
-  for(int d=0;d<2;d++){ float w=uD[d].z; if(w<.01) continue; vec4 s=son(d,p.x), s1=son(d,p.x+1.5);
+void main(){ vec2 p=gl_FragCoord.xy/uK; vec3 c=uFon; const int H=34;
+  for(int d=0;d<2;d++){ float w=pres(d,p.x); if(w<.01) continue; float cy=uL[d].x+uL[d].y*.5; vec4 s=son(d,p.x), s1=son(d,p.x+1.5);
     vec3 A=d==0?vec3(1.,.722,.161):vec3(.098,.722,.651), B=d==0?vec3(1.,.247,.498):vec3(.35,.55,1.), C=CRE;
-    float g=uG[d].x+(p.x-uAg)*uG[d].y, g1=g+1.5*uG[d].y, pas=smoothstep(uAg+2.,uAg-uR.x*.22,p.x), Q=(uR.y-uBaja)*.39*w*(1.-.72*pas);
+    float g=uG[d].x+(p.x-uAg)*uG[d].y, g1=g+1.5*uG[d].y, pas=smoothstep(uAg+2.,uAg-uR.x*.22,p.x), Q=uL[d].y*.39*w*(1.-.72*pas);
     if(abs(p.y-cy)>Q*1.75+14.) continue; /* lejos de la cinta no hay nada que pintar */
     float an=ola(p.x);
     float toque=exp(-abs(p.x-uAg)/70.)*uD[d].w; vec3 suma=vec3(0);
@@ -35,11 +38,11 @@ void main(){ vec2 p=gl_FragCoord.xy/uK; vec3 c=uFon; float cy=uR.y*.5+uBaja*.5; 
     // La voz levanta las cortinas, los bajos encienden el borde y los brillos las deshilachan.
     aurora: `
 float ru(float x){ float i=floor(x),f=fract(x); f=f*f*(3.-2.*f); return mix(az(i),az(i+1.),f); }
-void main(){ vec2 p=gl_FragCoord.xy/uK-vec2(0,uBaja); vec3 L=vec3(0);
-  for(int d=0;d<2;d++){ float w=uD[d].z; if(w<.01) continue;
+void main(){ vec2 pp=gl_FragCoord.xy/uK, p=pp; vec3 L=vec3(0);
+  for(int d=0;d<2;d++){ float w=pres(d,pp.x); if(w<.01) continue; p.y=pp.y-uL[d].x; float AL=uL[d].y;
     for(int k=0;k<3;k++){ float f=float(k), x=p.x+sin(p.y*.013+uTi*.5+f*2.)*9.; vec4 s=son(d,x);
-      float base=ALTO*(.14+.10*f)+sin(x*(.0075+.002*f)+uTi*(.35+.1*f)+f*2.1)*ALTO*.055+(s.r-.3)*ALTO*.06;
-      float v=k==0?s.r:k==1?s.g:s.a, alto=ALTO*(.10+(.62-.10*f)*v)*w, u=(p.y-base)/alto;
+      float base=AL*(.14+.10*f)+sin(x*(.0075+.002*f)+uTi*(.35+.1*f)+f*2.1)*AL*.055+(s.r-.3)*AL*.06;
+      float v=k==0?s.r:k==1?s.g:s.a, alto=AL*(.10+(.62-.10*f)*v)*w, u=(p.y-base)/alto;
       float hilo=.50+.50*ru(x*.16+f*17.+uTi*.6)*(.6+.8*ru(x*.045-uTi*.3+f*5.)); hilo=mix(hilo,hilo*(.55+.9*ru(x*.55+f*9.)),.35+.5*s.b);
       float l=smoothstep(-.035,.03,u)*exp(-max(u,0.)*2.3)*smoothstep(1.55,.55,u), borde=exp(-abs(p.y-base)/(2.+5.*s.r))*(.25+.9*s.r);
       vec3 a=d==0?vec3(1.,.70,.15):vec3(.10,.85,.70), b=d==0?vec3(1.,.22,.50):vec3(.16,.50,1.), e=d==0?vec3(.46,.20,.85):vec3(.45,.25,.90);
@@ -48,11 +51,11 @@ void main(){ vec2 p=gl_FragCoord.xy/uK-vec2(0,uBaja); vec3 L=vec3(0);
   L+=uAn.rgb*ola(p.x)*.5*exp(-abs(p.y-ALTO*.3)/(ALTO*.3)); L=1.-exp(-L*1.25); o=vec4(uFon*(1.-.55*max(L.r,max(L.g,L.b)))+L,1); }`,
     // Adelante mandan los bajos; atrás, los brillos.
     perlas: `
-void main(){ vec2 p=gl_FragCoord.xy/uK-vec2(0,uBaja); vec3 c=uFon; const int F=15; float sp=clamp(uR.x/92.,8.,13.);
+void main(){ vec2 p=gl_FragCoord.xy/uK; vec3 c=uFon; const int F=15; float sp=clamp(uR.x/92.,8.,13.);
   for(int j=F-1;j>=0;j--){ float u=float(j)/float(F-1), cor=(mod(float(j),2.)-.5)*.5, i=floor(p.x/sp-cor), cx=(i+.5+cor)*sp;
-    for(int q=0;q<2;q++){ int d=uD[0].z>uD[1].z?1-q:q; float w=uD[d].z; if(w<.02) continue; vec4 s=sua(d,cx+(u-.5)*26.,6.);
+    for(int q=0;q<2;q++){ int d=uD[0].z>uD[1].z?1-q:q; float w=pres(d,cx), AL=uL[d].y; if(w<.02) continue; vec4 s=sua(d,cx+(u-.5)*26.,6.);
       float v=u<.5?mix(s.r,s.g,u*2.):mix(s.g,s.b,u*2.-1.), pas=smoothstep(uAg,uAg-uR.x*.25,cx), tq=exp(-abs(cx-uAg)/50.)*uD[d].w;
-      float y=ALTO*(.13+.52*u*(1.-.18*u))+ALTO*(.02*sin(cx*.012+uTi*.7+u*4.)+.030*sin(cx*.021-uTi*.5+u*2.2))+ALTO*w*v*(.31-.09*u)*(1.+.25*tq);
+      float y=uL[d].x+AL*(.13+.52*u*(1.-.18*u))+AL*(.02*sin(cx*.012+uTi*.7+u*4.)+.030*sin(cx*.021-uTi*.5+u*2.2))+AL*w*v*(.31-.09*u)*(1.+.25*tq);
       float r=sp*(.13+.40*v+.10*tq+.12*ola(cx))*(1.-.38*u)*sqrt(w)*(1.-.25*pas); float e=length(p-vec2(cx,y))-r;
       vec3 a=d==0?vec3(1.,.722,.161):vec3(.098,.75,.66), b=d==0?vec3(1.,.247,.498):vec3(.22,.50,.98), t=mix(a,b,smoothstep(.05,.85,u));
       t=mix(t,CRE,smoothstep(.62,1.,v)*.75); t=mix(t,uAn.rgb,ola(cx)*.9); t=mix(uFon,t,ola(cx)*.5+(1.-ola(cx)*.5)*(.30+.70*smoothstep(.02,.5,v))*(1.-.55*pas));
@@ -69,7 +72,7 @@ void main(){ vec2 p=gl_FragCoord.xy/uK-vec2(0,uBaja); vec3 c=uFon; const int F=1
     gl.attachShader(p, pieza(gl.VERTEX_SHADER, '#version 300 es\nvoid main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0,1);}'));
     gl.attachShader(p, pieza(gl.FRAGMENT_SHADER, COMUN + FORMAS[cual])); gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p));
-    return { p, U: Object.fromEntries(['uR', 'uK', 'uTi', 'uAg', 'uBaja', 'uFon', 'uAn', 'uD', 'uG'].map(n => [n, gl.getUniformLocation(p, n)])) };
+    return { p, U: Object.fromEntries(['uR', 'uK', 'uTi', 'uAg', 'uBaja', 'uFon', 'uAn', 'uD', 'uG', 'uL', 'uM'].map(n => [n, gl.getUniformLocation(p, n)])) };
   }
   function usar(cual) { const a = armadas[cual] ??= armar(cual); gl.useProgram(a.p); U = a.U; forma = cual; }
 
@@ -118,7 +121,7 @@ void main(){ vec2 p=gl_FragCoord.xy/uK-vec2(0,uBaja); vec3 c=uFon; const int F=1
         uD.push(m - a + .5, (o?.hz ?? 200) * d.vel / d.pps, o ? d.presente : 0, d.late); uG.push(d.golpe, d.golpesPx);
       });
       gl.uniform2f(U.uR, q.W, q.H); gl.uniform1f(U.uK, k); gl.uniform1f(U.uTi, q.t); gl.uniform1f(U.uAg, q.aguja); gl.uniform1f(U.uBaja, q.baja); gl.uniform3fv(U.uFon, rgb(q.fondo));
-      gl.uniform4f(U.uAn, ...(q.anillo ? [...rgb(q.anillo.color), 1 - q.anillo.p] : [0, 0, 0, 0])); gl.uniform4fv(U.uD, uD); gl.uniform2fv(U.uG, uG);
+      gl.uniform4f(U.uAn, ...(q.anillo ? [...rgb(q.anillo.color), 1 - q.anillo.p] : [0, 0, 0, 0])); gl.uniform4fv(U.uD, uD); gl.uniform2fv(U.uG, uG); gl.uniform2fv(U.uL, q.decks.flatMap(d => d.carril)); gl.uniform4fv(U.uM, q.decks.flatMap(d => d.mascara));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
   };

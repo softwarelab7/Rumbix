@@ -155,7 +155,7 @@ fn estado_de(app: &App) -> Value {
     e["nivel"] = json!(m.nivel);
     e["fx"] = json!(m.efectos.ahora());
     e["sinBajos"] = json!(m.efectos.sin_bajos);
-    e["cita"] = json!(m.cita.map(|c| json!({ "en": c.en, "pedida": c.pedida, "falta": m.falta_cita() })));
+    e["cita"] = json!(m.cita.map(|c| json!({ "en": c.en, "cue": c.cue, "pedida": c.pedida, "falta": m.falta_cita() })));
     drop(m);
     e["sinParlantes"] = json!(app.salida.as_ref().is_some_and(|s| !s.bien.load(std::sync::atomic::Ordering::Relaxed)));
     e["previa"] = json!(app.salida.as_ref().and_then(|s| {
@@ -174,11 +174,23 @@ fn onda(app: State<App>, deck: usize) -> Option<Value> {
         let k = m.decks.get(deck)?;
         (k.cancion.clone()?, k.pista()?)
     };
+    Some(onda_json(&c, &p))
+}
+
+/// La onda de una canción que todavía no está cargada: la que sigue, para verla venir.
+#[tauri::command(async)]
+fn onda_de(app: State<App>, ruta: String) -> Option<Value> {
+    let c = app.dj.lock().unwrap().buscar(&ruta).cloned()?;
+    let p = std::panic::catch_unwind(|| rumbix::audio::Pista::cargar(Path::new(&ruta))).ok()?.ok()?;
+    Some(onda_json(&c, &p))
+}
+
+fn onda_json(c: &rumbix::analisis::Cancion, p: &rumbix::audio::Pista) -> Value {
     let hz = if c.duracion > 1500.0 { ONDA_HZ / 2 } else { ONDA_HZ };
     let [bajos, voces, brillos] = p.onda(hz).map(|v| base64(&v));
     let frases: Vec<_> = c.a.frases.iter().map(|f| (f.t, f.fuerza)).collect();
-    Some(json!({ "ruta": c.ruta, "hz": hz, "bajos": bajos, "voces": voces, "brillos": brillos,
-                 "golpes": c.a.golpes, "frases": frases, "mini": c.a.onda, "duracion": c.duracion }))
+    json!({ "ruta": c.ruta, "hz": hz, "bajos": bajos, "voces": voces, "brillos": brillos,
+                 "golpes": c.a.golpes, "frases": frases, "mini": c.a.onda, "duracion": c.duracion })
 }
 
 /// Carátula reducida, en JPEG. Vacía si la canción no trae.
@@ -686,7 +698,7 @@ fn main() {
     let al_salir_app = app.clone();
     tauri::Builder::default()
         .manage(app)
-        .invoke_handler(tauri::generate_handler![biblioteca, estado, onda, orden, agregar, carpeta_loca, caratula, agregar_voz, telefono, invitados, musica_de, grabar, salidas, previa, version_nueva, actualizar, reabrir])
+        .invoke_handler(tauri::generate_handler![biblioteca, estado, onda, onda_de, orden, agregar, carpeta_loca, caratula, agregar_voz, telefono, invitados, musica_de, grabar, salidas, previa, version_nueva, actualizar, reabrir])
         .on_window_event(move |_, e| {
             if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = e {
                 dj::agregar(soltar.clone(), paths.clone());

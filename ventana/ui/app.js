@@ -92,29 +92,29 @@ function cuadro(ahora) {
 
   const gl3 = ESCENA.modo, oscura = !!gl3; document.body.classList.toggle('oscura', !!oscura);
   g.clearRect(0, 0, W, H);
+  anillos = anillos.filter(a => ahora - a.t < 700); miniZona = null;
+  if (gl3) return ondas(ahora, W * .24, vivo, quieto, dt);
+  // Sin gráfica: barras sencillas, una canción a la vez.
   const fondo = COLOR.map((c, i) => rgb(mezcla(mezcla(c, [28, 20, 54], .34), c, quieto ? 1 : vivo[i])));
-  if (!gl3) { g.fillStyle = fondo[0]; g.fillRect(0, 0, W, H); }
+  g.fillStyle = fondo[0]; g.fillRect(0, 0, W, H);
   // La costura es pintura fresca: solo se mueve mientras los colores se están mezclando.
   const ola = calma.matches ? 0 : Math.sin(Math.PI * cruce) * 13;
   const borde = x => costura + ola * (Math.sin(x * .011 + ahora * .0016) * .65 + Math.sin(x * .027 - ahora * .0023) * .35);
   g.beginPath(); g.moveTo(0, H); g.lineTo(0, borde(0));
   if (ola > .3) for (let x = 0; x <= W + 12; x += 12) g.lineTo(x, borde(x)); else g.lineTo(W, costura);
-  g.lineTo(W, H); g.fillStyle = fondo[1]; if (!gl3) g.fill();
-  if (gl3) seda(ahora, aguja, vivo, quieto);
+  g.lineTo(W, H); g.fillStyle = fondo[1]; g.fill();
 
-  miniZona = null;
   D.forEach((d, i) => {
-    // Con la gráfica las dos cintas comparten la altura; sin ella, cada una tiene su franja.
-    const y0 = i && !gl3 ? costura : 0, alto = gl3 ? H : i ? H - costura : costura, grande = gl3 ? vivo[i] : (alto - flaco) / (gordo - flaco || 1);
+    const y0 = i ? costura : 0, alto = i ? H - costura : costura, grande = (alto - flaco) / (gordo - flaco || 1);
     const o = d.onda;
-    if (!o || o.ruta !== d.ruta || alto < 24 || gl3 && vivo[i] < .5) return;
+    if (!o || o.ruta !== d.ruta || alto < 24) return;
     g.save(); g.beginPath(); g.rect(izq, y0, W - izq, alto); g.clip();
-    const conMini = Math.max(0, (grande - .5) * 2), base = alto - 30 * (gl3 ? 1 : conMini), cy = y0 + base / 2, amp = Math.max(1, base / 2 - 9), pps = gl3 ? (W < 700 ? 78 : 112) : W < 700 ? 74 : 104;
+    const conMini = Math.max(0, (grande - .5) * 2), base = alto - 30 * conMini, cy = y0 + base / 2, amp = Math.max(1, base / 2 - 9), pps = W < 700 ? 74 : 104;
     // Frases: dónde empieza cada bloque.
-    const trazo = oscura ? '#fff1db' : TINTA; g.fillStyle = trazo; const x = t => aguja + (t - d.seg) / d.vel * pps;
-    for (const [t, f] of o.frases) { const px = x(t); if (px > izq - 4 && px < W + 4) { g.globalAlpha = gl3 ? conMini * (.06 + .16 * f) : .14 + .3 * f; g.fillRect(px - 1, y0, gl3 ? 1.5 : 2, base); } }
+    const trazo = TINTA; g.fillStyle = trazo; const x = t => aguja + (t - d.seg) / d.vel * pps;
+    for (const [t, f] of o.frases) { const px = x(t); if (px > izq - 4 && px < W + 4) { g.globalAlpha = .14 + .3 * f; g.fillRect(px - 1, y0, 2, base); } }
     const paso = Math.max(1, Math.round(o.hz / 33)), dx = paso / o.hz / d.vel * pps, k0 = Math.floor((d.seg - (aguja - izq) / pps * d.vel) * o.hz / paso) - 1, n = Math.ceil((W - izq) / dx) + 3;
-    if (!gl3) for (const [datos, alfa, ancho] of [[o.voces, .42, .66], [o.bajos, 1, .66]]) for (const pasado of [1, 0]) {
+    for (const [datos, alfa, ancho] of [[o.voces, .42, .66], [o.bajos, 1, .66]]) for (const pasado of [1, 0]) {
       g.beginPath(); g.globalAlpha = alfa * (pasado ? .5 : 1);
       for (let k = k0; k < k0 + n; k++) {
         const j = k * paso; if (j < 0 || j >= datos.length) continue;
@@ -128,7 +128,7 @@ function cuadro(ahora) {
     // Aguja, con un latido en cada golpe.
     const G = o.golpes; let lo = 0, hi = G.length; while (lo < hi) { const q = (lo + hi) >> 1; G[q] <= d.seg ? lo = q + 1 : hi = q; }
     const fase = lo && lo < G.length ? (d.seg - G[lo - 1]) / (G[lo] - G[lo - 1]) : 1, late = E.decks[i].sonando && !E.pausado ? Math.pow(1 - fase, 3) : 0;
-    g.fillStyle = '#fff1db'; g.fillRect(aguja - (gl3 ? 1 : 1.5), y0, gl3 ? 2 : 3, base);
+    g.fillStyle = '#fff1db'; g.fillRect(aguja - 1.5, y0, 3, base);
     g.beginPath(); g.arc(aguja, y0 + 9, 5 + (calma.matches ? 0 : 5 * late), 0, 7); g.fill();
     if (E.cita && i === E.activo) {
       const px = x(E.cita.en), nx = porRuta.get(E.siguiente);
@@ -139,14 +139,7 @@ function cuadro(ahora) {
         g.fillStyle = TINTA; g.fillText(t, px + 8, y0 + 26, 240);
       }
     }
-    if (conMini > .02 && gl3) {
-      // La canción completa: una sola línea fina con su avance.
-      const my = y0 + alto - 16, mw = W - izq - 56, av = Math.min(1, Math.max(0, d.seg / o.duracion));
-      g.lineCap = 'round'; g.lineWidth = 4;
-      for (const [hasta, alfa] of [[1, .16], [av, 1]]) { g.globalAlpha = conMini * alfa; g.strokeStyle = alfa === 1 && oscura ? rgb(COLOR[i]) : trazo; g.beginPath(); g.moveTo(izq + 48, my); g.lineTo(izq + 48 + (mw - 4) * hasta, my); g.stroke(); }
-      g.globalAlpha = conMini; g.fillStyle = '#fff1db'; g.beginPath(); g.arc(izq + 48 + (mw - 4) * av, my, 6, 0, 7); g.fill(); g.globalAlpha = 1;
-      if (conMini > .9) miniZona = { deck: i, x: izq + 48, w: mw, y: y0 + alto - 33, dur: o.duracion };
-    } else if (conMini > .02) {
+    if (conMini > .02) {
       const my = y0 + alto - 17, mw = W - izq - 40, av = d.seg / o.duracion; g.fillStyle = trazo;
       for (const pasado of [1, 0]) {
         g.globalAlpha = conMini * (pasado ? .95 : .34); g.beginPath();
@@ -158,28 +151,70 @@ function cuadro(ahora) {
     g.restore();
   });
   // Prendió / Enfrió: una onda que sale de la aguja.
-  anillos = anillos.filter(a => ahora - a.t < 700);
-  if (!gl3) for (const a of anillos) {
+  for (const a of anillos) {
     const p = (ahora - a.t) / 700, e = 1 - Math.pow(1 - p, 4), cy = cruce > .5 ? costura + (H - costura) / 2 : costura / 2;
     g.globalAlpha = (1 - p) * .8; g.strokeStyle = a.color; g.lineWidth = 26 * (1 - p) + 2; g.beginPath(); g.arc(aguja, cy, 20 + e * W * .5, 0, 7); g.stroke(); g.globalAlpha = 1;
   }
 }
-/** Le pasa a la onda lo que necesita de cada deck. */
+/* ---------- La onda: la que suena y, siempre a la vista, la que viene en camino ---------- */
 /** Sin música, la cinta descansa. */
 const REPOSO = { ruta: null, hz: 200, bajos: new Uint8Array(4), voces: new Uint8Array(4), brillos: new Uint8Array(4) };
-function seda(ahora, aguja, vivo, reposo) {
-  const pps = W < 700 ? 78 : 112, an = anillos.at(-1), suave = x => x * x * (3 - 2 * x);
-  ESCENA.pintar({ W, H, aguja, baja: 30, t: calma.matches ? 0 : ahora / 1000, fondo: E.loca != null ? '#1d0410' : TINTA, anillo: an && { color: an.color, p: Math.min(1, (ahora - an.t) / 700) },
-    decks: D.map((d, i) => {
-      if (reposo) return { onda: REPOSO, seg: 0, vel: 1, pps, presente: 1 - i, late: 0, golpe: 0, golpesPx: .012 };
-      const o = d.onda?.ruta === d.ruta ? d.onda : null, G = o?.golpes ?? []; let golpe = 0, bps = 2;
-      if (G.length > 1) { let lo = 0, hi = G.length; while (lo < hi) { const q = (lo + hi) >> 1; G[q] <= d.seg ? lo = q + 1 : hi = q; } const k = Math.max(1, Math.min(G.length - 1, lo)); bps = 1 / (G[k] - G[k - 1]); golpe = k - 1 + (d.seg - G[k - 1]) * bps; }
-      const f = golpe - Math.floor(golpe), quieto = !E.decks[i].sonando || E.pausado || calma.matches || !G.length;
-      return { onda: o, seg: d.seg, vel: d.vel || 1, pps, presente: suave(Math.max(0, Math.min(1, vivo[i]))), late: quieto ? 0 : Math.exp(-f * 4.5) * Math.min(1, f * 14), golpe, golpesPx: bps * (d.vel || 1) / pps };
-    }) });
+const LEJOS = 1e5, puestas = [{}, {}];
+/** Segundos que faltan para que entre la otra. */
+function faltaPara() {
+  const c = porRuta.get(E.sonando), m = E.decks[E.activo];
+  return E.cita ? E.cita.falta : c ? Math.max(0, (c.duracion - m.seg) / (m.vel || 1) - E.ajustes.mezcla) : LEJOS;
+}
+/** La onda de la que sigue se pide apenas se sabe cuál es, sin esperar a que se cargue para mezclar. */
+let proxima = { ruta: null, onda: null };
+function pedirProxima() {
+  const r = E.siguiente; if (!r || E.mezclando) return;
+  if (proxima.ruta !== r) { proxima = { ruta: r, onda: null, t: performance.now() }; return; }
+  // Un momento de espera, por si la persona está cambiando de canción.
+  if (proxima.pedida || performance.now() - proxima.t < 700) return;
+  const p = proxima; p.pedida = true; pedir('onda_de', { ruta: r }).then(o => { if (o) p.onda = abrirOnda(o); }, () => {});
+}
+const abrirOnda = o => { for (const k of ['bajos', 'voces', 'brillos']) if (typeof o[k] === 'string') o[k] = Uint8Array.from(atob(o[k]), c => c.charCodeAt(0)); return o; };
+
+function ondas(ahora, aguja, vivo, reposo, dt) {
+  // Todo se encoge junto: con menos alto, la cinta es más baja y también más corta, y cabe más canción.
+  const k = Math.max(.42, Math.min(1.25, H / 276)), pps = 92 * Math.pow(k, .8), B = Math.round(Math.max(26, 58 * k)), A = H - B, act = E.activo, otra = 1 - act;
+  const px = Math.min(aguja + faltaPara() * pps, W * .6), an = anillos.at(-1), color = [E.loca != null ? '#ff3f7f' : rgb(COLOR[0]), rgb(COLOR[1])];
+  const decks = D.map((d, i) => {
+    const m = E.decks[i], espera = i === otra && !E.mezclando, ruta = espera ? E.siguiente : d.ruta, sale = i === otra && E.mezclando;
+    const o = d.onda && d.onda.ruta === ruta ? d.onda : espera && proxima.ruta === ruta ? proxima.onda : null, s = puestas[i];
+    if (s.ruta !== ruta) { s.ruta = ruta; s.w = 0; }
+    s.w += ((!o ? 0 : espera ? .92 : E.mezclando ? Math.sqrt(vivo[i]) : 1) - s.w) * Math.min(1, dt * 6); s.onda = o;
+    const entra = espera ? E.cita?.cue ?? 0 : 0, seg = espera ? entra - (px - aguja) / pps : d.seg, vel = espera ? 1 : d.vel || 1, G = o?.golpes ?? [];
+    const ini = espera ? px : -LEJOS, M = [ini - 6, ini + 40, LEJOS, LEJOS + 1];
+    // La que sale se apaga justo donde termina la mezcla.
+    if (sale) { const f = aguja + vivo[i] * E.ajustes.mezcla * pps; M[2] = f - 60; M[3] = f + 90; }
+    let golpe = 0, bps = 2;
+    if (G.length > 1) { let lo = 0, hi = G.length; while (lo < hi) { const q = (lo + hi) >> 1; G[q] <= seg ? lo = q + 1 : hi = q; } const n = Math.max(1, Math.min(G.length - 1, lo)); bps = 1 / (G[n] - G[n - 1]); golpe = n - 1 + (seg - G[n - 1]) * bps; }
+    const f = golpe - Math.floor(golpe), quieto = espera || !m.sonando || E.pausado || calma.matches || !G.length;
+    if (reposo) return { onda: i ? null : REPOSO, seg: 0, vel: 1, pps, presente: 1 - i, late: 0, golpe: 0, golpesPx: .012, carril: [B, A], mascara: [-9, -8, LEJOS, LEJOS + 1] };
+    return { onda: o, seg, vel, pps, presente: s.w, late: quieto ? 0 : Math.exp(-f * 4.5) * Math.min(1, f * 14), golpe, golpesPx: bps * vel / pps, carril: [i ? B : B + A * .2, A * .8], mascara: M };
+  });
+  ESCENA.pintar({ W, H, aguja, baja: B, t: calma.matches ? 0 : ahora / 1000, fondo: E.loca != null ? '#1d0410' : TINTA, anillo: an && { color: an.color, p: Math.min(1, (ahora - an.t) / 700) }, decks });
+
+  // Encima: la aguja, por dónde entra la otra, y las dos canciones enteras.
+  const d = D[act], o = d.onda, crema = '#fff1db'; if (reposo || !o || o.ruta !== d.ruta) return;
+  const G = o.golpes; let lo = 0, hi = G.length; while (lo < hi) { const q = (lo + hi) >> 1; G[q] <= d.seg ? lo = q + 1 : hi = q; }
+  const fase = lo && lo < G.length ? (d.seg - G[lo - 1]) / (G[lo] - G[lo - 1]) : 1, late = !E.decks[act].sonando || E.pausado || calma.matches ? 0 : Math.pow(1 - fase, 3);
+  g.fillStyle = crema; g.fillRect(aguja - 1, 0, 2, A); g.beginPath(); g.arc(aguja, 9, 5 + 5 * late, 0, 7); g.fill();
+  const n = !E.mezclando ? puestas[otra].onda : null;
+  if (n) { g.globalAlpha = .75; g.fillStyle = color[otra]; g.fillRect(px - 1, 0, 2, A); g.globalAlpha = 1; }
+  const x0 = 14, ancho = W - 28, cruza = E.ajustes.mezcla, total = o.duracion + (n ? Math.max(0, n.duracion - cruza) : 0), my = H - B / 2 + 2, amp = B / 2 - 6;
+  const entera = (q, t0, c, alfa) => {
+    const w = q.duracion / total * ancho, x = x0 + t0 / total * ancho; g.fillStyle = c;
+    for (let j = 0; j < w / 4; j++) { const r = j * 4 / w, h = Math.max(1.5, q.mini[Math.min(q.mini.length - 1, Math.floor(r * q.mini.length))] / 255 * amp); g.globalAlpha = alfa(r); g.fillRect(x + j * 4, my - h, 2.5, h * 2); }
+  };
+  entera(o, 0, color[act], r => r < d.seg / o.duracion ? .35 : 1); if (n) entera(n, Math.max(0, o.duracion - cruza), color[otra], () => .9);
+  g.globalAlpha = 1; g.fillStyle = crema; g.fillRect(x0 + d.seg / total * ancho - 1.5, my - amp - 4, 3, amp * 2 + 8);
+  miniZona = { deck: act, x: x0, w: o.duracion / total * ancho, y: H - B, alto: B, dur: o.duracion };
 }
 requestAnimationFrame(cuadro);
-lienzo.onclick = e => { const r = lienzo.getBoundingClientRect(), x = e.clientX - r.left, z = miniZona; if (z && e.clientY - r.top > z.y && e.clientY - r.top < z.y + 34 && x >= z.x) orden('saltar', { deck: z.deck, seg: Math.min(1, (x - z.x) / z.w) * z.dur }); };
+lienzo.onclick = e => { const r = lienzo.getBoundingClientRect(), x = e.clientX - r.left, z = miniZona; if (z && e.clientY - r.top > z.y && e.clientY - r.top < z.y + (z.alto ?? 34) && x >= z.x) orden('saltar', { deck: z.deck, seg: Math.min(1, (x - z.x) / z.w) * z.dur }); };
 
 /* ---------- Pintar lo demás ---------- */
 const seOye = () => E.decks[E.cruce > .5 ? 1 : 0].ruta;
@@ -189,7 +224,8 @@ function pintar() {
     const d = D[i]; d.vel = m.vel;
     if (m.ruta === d.ruta) return;
     d.ruta = m.ruta; d.seg = m.seg; d.onda = null;
-    if (m.ruta) pedir('onda', { deck: i }).then(o => { if (o?.ruta !== d.ruta) return; for (const k of ['bajos', 'voces', 'brillos']) if (typeof o[k] === 'string') o[k] = Uint8Array.from(atob(o[k]), c => c.charCodeAt(0)); d.onda = o; });
+    if (m.ruta && proxima.ruta === m.ruta && proxima.onda) d.onda = proxima.onda;
+    else if (m.ruta) pedir('onda', { deck: i }).then(o => { if (o?.ruta === d.ruta) d.onda = abrirOnda(o); });
   });
   const m = E.decks[E.activo], c = porRuta.get(E.sonando), cam = (m.vel - 1) * 100, nombre = $('#titulo');
   // Cada canción conserva su color de cuando «sigue» a cuando «suena».
@@ -227,8 +263,17 @@ function pintar() {
 
   urgentes = [E.sonando, ...E.viene, ...E.sugerencias.map(s => s.ruta), ...E.antes].filter(r => porRuta.has(r)); noche();
   document.body.style.setProperty('--arriba', $('main').offsetTop + 'px');
-  sugerencias(); loca(a); filas(); extras(); if (urgentes.some(r => !caras.has(r))) pedirCaras();
+  sigue(); pedirProxima(); sugerencias(); loca(a); filas(); extras(); if (urgentes.some(r => !caras.has(r))) pedirCaras();
 }
+
+/** La tarjeta de la que sigue. */
+const tarjeta = $('#sigue');
+function sigue() {
+  const c = porRuta.get(E.siguiente), [r, k, t, p] = tarjeta.children; document.body.classList.toggle('quieta', !E.sonando && !E.decks.some(d => d.ruta)); tarjeta.classList.toggle('nadie', !c);
+  r.textContent = !c ? (E.ultimaPuesta && E.ultimaPuesta === E.sonando ? 'Después de esta se acaba' : 'Escogiendo la que sigue') : E.mezclando ? 'Después' : !E.ajustes.automatico && !E.cita ? 'Sigue, cuando mezcles' : rotulo?.e ?? 'Sigue';
+  pon(k, c ? cara(c.ruta) : ''); if (t.textContent !== (c?.titulo ?? '')) t.textContent = c?.titulo ?? ''; p.textContent = c ? [rotulo?.mia && 'La pusiste tú', c.artista, c.genero].filter(Boolean).join(' · ') : '';
+}
+tarjeta.onclick = e => { if (e.target.closest('label') || !E?.siguiente || arrastra?.va) return; const k = tarjeta.getBoundingClientRect(); abrirMenu(E.siguiente, k.left + 12, k.top + 44, tarjeta); };
 
 function sugerencias() {
   const v = E.sugerencias.filter(s => s.ruta !== E.siguiente).slice(0, 3).map(s => [s, porRuta.get(s.ruta)]).filter(x => x[1]);
@@ -239,13 +284,13 @@ function sugerencias() {
 /* ---------- La noche: cada canción es un bloque; más alto, más movida ---------- */
 const linea = $('#linea'); let arrastra = null;
 const hora = ms => new Date(ms).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' }).replace(/\s?[ap]\.?\s?m\.?/i, '');
+let rotulo = null;
 function noche() {
+  rotulo = null;
   if (arrastra?.va) return;
   const on = E.loca != null, act = porRuta.get(E.sonando), m = E.decks[E.activo], corte = on ? E.ajustes.corte || Infinity : Infinity;
   const cita = E.cita?.falta, resta = act ? Math.max(0, cita ?? (act.duracion - m.seg) / (m.vel || 1) - E.ajustes.mezcla) : 0;
   let t = Date.now() + resta * 1000; const tope = !on && E.proximaLoca != null ? Date.now() + E.proximaLoca * 1000 : Infinity, manual = new Set(E.fila), v = [];
-  for (const r of E.antes) if (!on || v.length < 1) v.push({ r, k: 'paso', e: 'Ya sonó', w: .62 });
-  if (act) v.push({ r: E.sonando, k: 'suena', e: 'Suena', w: 2 });
   E.viene.forEach((r, i) => {
     const c = porRuta.get(r); if (!c || t > tope || i > (on ? 5 : 4)) return;
     const mia = manual.has(r) || !i && E.manual;
@@ -254,6 +299,7 @@ function noche() {
   });
   // La despedida: la última de la fila, cuando con ella ya se llega a la hora.
   const u = v.at(-1); if (!on && u && /sigue|viene/.test(u.k) && (u.r === E.ultimaPuesta || E.cierre != null && u.r === E.viene.at(-1) && Date.now() + E.cierre * 1000 - u.t < 1700 * porRuta.get(u.r).duracion)) { u.e = u.k === 'viene' ? `Última · ${u.e}` : 'La última'; u.tip = 'Con esta se acaba la fiesta'; }
+  if (v[0]?.k === 'sigue') rotulo = v.shift();
   const antes = new Map([...linea.children].map(b => [b.dataset.r, b.offsetLeft]));
   const nueva = pon(linea, v.map(x => { const c = porRuta.get(x.r); if (!c) return ''; return `<button class="bloque ${x.k}${x.mia ? ' mia' : ''}" data-r="${esc(x.r)}" style="--w:${x.w};--h:${Math.round(56 + Math.max(0, Math.min(10, c.energia) - 2) * 5.5)}%" title="${esc([c.titulo, c.artista, `${Math.round(c.bpm)} BPM`, x.tip].filter(Boolean).join(' · '))}"><span class="e"></span><span class="car">${cara(x.r)}</span><strong>${esc(c.titulo)}</strong></button>`; }).join(''));
   [...linea.querySelectorAll('.e')].forEach((e, i) => { const n = v.filter(x => porRuta.has(x.r))[i]?.e ?? ''; if (e.textContent !== n) e.textContent = n; });
@@ -299,7 +345,7 @@ addEventListener('pointerup', () => soltar(true)); addEventListener('pointercanc
 
 /** La canción elegida viaja hasta el bloque de la que sigue. */
 function volar(ruta, desde) {
-  const c = porRuta.get(ruta), z = $('.bloque.sigue'); if (!c || !z || calma.matches || !E.sonando) return;
+  const c = porRuta.get(ruta), z = tarjeta; if (!c || !z || calma.matches || !E.sonando) return;
   const r = desde.getBoundingClientRect(), k = z.getBoundingClientRect(), s = document.createElement('div');
   s.className = 'vuela'; s.innerHTML = `<span class="car">${cara(ruta)}</span>${esc(c.titulo)}`; document.body.append(s);
   s.animate([{ transform: `translate(${r.left}px,${r.top}px)`, opacity: 1 }, { opacity: 1, offset: .75 }, { transform: `translate(${k.left + 8}px,${k.top + 30}px) scale(.9)`, opacity: 0 }], { duration: 420, easing: MUEVE }).onfinish = () => s.remove();
@@ -344,10 +390,9 @@ function loca(a) {
   elige($('#dura'), a.dura, a.dura ? enPalabras(a.dura * 60) : 'lo que dure la lista'); elige($('#corte'), a.corte, CORTE.find(x => x[0] === a.corte)?.[1] ?? `${a.corte} s`);
   const alcanza = duraLista(a);
   $('#cuenta2').textContent = !a.lista.length ? '' : `Con ${a.lista.length === 1 ? 'tu canción' : `tus ${a.lista.length} canciones`} alcanza para unos ${enPalabras(alcanza)}.` + (a.dura && alcanza < a.dura * 60 - 90 ? ` Los otros ${enPalabras(a.dura * 60 - alcanza)} Rumbix los llena con lo más movido de tu música.` : a.dura && alcanza > a.dura * 60 + 90 ? ` No van a sonar todas: sobran unos ${enPalabras(alcanza - a.dura * 60)}.` : '');
-  const on = E.loca != null; for (const b of [$('#locaYa'), $('#locaYa2'), $('#locaYa3')]) { const s = seguroLoca.b === b; b.disabled = !canciones.length; b.classList.toggle('seguro', s); pon(b, s ? (on ? '¿Terminarla? Toca otra vez' : '¿Seguro? Toca otra vez') : on ? 'Terminar' : '¡Arrancar ya!'); }
+  const on = E.loca != null; for (const b of [$('#locaYa'), $('#locaYa3')]) { const s = seguroLoca.b === b; b.disabled = !canciones.length; b.classList.toggle('seguro', s); pon(b, s ? (on ? '¿Terminarla? Toca otra vez' : '¿Seguro? Toca otra vez') : on ? 'Terminar' : '¡Arrancar ya!'); }
   const n = a.lista.length, hora = `${a.hora % 12 || 12}:${String(a.minuto).padStart(2, '0')} ${a.hora >= 12 ? 'p. m.' : 'a. m.'}`;
   $('#locaResumen').textContent = [a.programada && hora, n ? `${n} ${n === 1 ? 'canción' : 'canciones'}, unos ${enPalabras(alcanza)}` : 'Sin lista todavía'].filter(Boolean).join(' · ');
-  pon($('#cerrarLoca'), icono('quita'));
   pon($('#locaCurva'), a.lista.map(r => { const c = porRuta.get(r); return `<i style="--e:${c ? c.energia * 10 : 0}%"></i>`; }).join('')); $('#locaCurva').hidden = n < 2;
   $('#locaCarpeta').hidden = !a.carpeta; $('#locaCarpeta span').textContent = `Carpeta: ${a.carpeta ?? ''}`; pon($('#sinCarpeta'), icono('quita')); $('#carpetaLoca').textContent = a.carpeta ? 'Cambiar carpeta' : 'Elegir carpeta';
   $('#elegirLoca').disabled = !canciones.length; $('#ordenar').hidden = a.lista.length < 2; $('#prendidas').hidden = !E.hayPrendidas; $('#locaVacia').hidden = !!a.lista.length;
@@ -464,22 +509,33 @@ function llenarMenu(ops, x, y, cols = ops.length > 10 ? 2 : 1, de = null) {
 }
 addEventListener('pointerdown', e => { if (!menu.contains(e.target) && !menu.de?.contains(e.target)) menu.hidden = true; });
 menu.onkeydown = e => { const v = [...menu.querySelectorAll('button')], c = +menu.style.getPropertyValue('--cols') || 1, d = { ArrowDown: c, ArrowUp: -c, ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); v[Math.max(0, Math.min(v.length - 1, v.indexOf(document.activeElement) + d))].focus(); } };
-/* ---------- Panel de la hora loca: entra desde la derecha ---------- */
+/* ---------- La hora loca se despliega donde está la lista ---------- */
 function cajon(si) {
   document.body.classList.toggle('abierto', si); $('#cajon').inert = !si; $('#abrirLoca').setAttribute('aria-expanded', si);
-  if (!si && eligiendo && innerWidth > 860) elegirLoca(false);
-  if (si) $('#cerrarLoca').focus({ focusVisible: false }); else $('#abrirLoca').focus({ focusVisible: false });
+  if (!si && eligiendo) elegirLoca(false);
 }
-$('#abrirLoca').onclick = () => cajon(true); $('#cerrarLoca').onclick = () => cajon(false);
+pon($('#abrirLoca i'), icono('baja')); $('#abrirLoca').onclick = () => cajon(!document.body.classList.contains('abierto'));
 // Elegir para la hora loca es un modo aparte: fuera de él, ningún toque en la lista la cambia.
 function elegirLoca(si) {
   eligiendo = si; document.body.classList.toggle('eligiendo', si);
   $('#listo').hidden = !si; $('#tituloLista').textContent = si ? 'Elige para la hora loca' : 'Tu música';
   $('#elegirLoca').textContent = si ? 'Terminar de elegir' : 'Elegir canciones';
   filas();
-  if (si && innerWidth <= 860) cajon(false);
-  if (si && innerWidth <= 860) $('#biblioteca').scrollIntoView({ behavior: calma.matches ? 'auto' : 'smooth' });
 }
+
+/* ---------- La barra que cambia el alto de la onda y las carátulas ---------- */
+const asa = $('#asa'), zona = $('#cara'), altoNormal = () => Math.max(190, Math.min(310, innerHeight * .36));
+function ponerAlto(px) {
+  if (px != null) gusto.alto = Math.round(px);
+  const v = Math.max(108, Math.min(innerHeight * .56, gusto.alto ?? altoNormal())); zona.style.setProperty('--ac', v + 'px'); zona.classList.toggle('chata', v < 214);
+  asa.setAttribute('aria-valuenow', Math.round(v)); asa.setAttribute('aria-valuemin', 108); asa.setAttribute('aria-valuemax', Math.round(innerHeight * .56));
+}
+asa.onpointerdown = e => { if (e.button) return; e.preventDefault(); asa.setPointerCapture(e.pointerId); asa.va = { y: e.clientY, h: zona.offsetHeight }; document.body.classList.add('estirando'); };
+asa.onpointermove = e => { if (asa.va) ponerAlto(asa.va.h + e.clientY - asa.va.y); };
+asa.onpointerup = asa.onpointercancel = () => { if (!asa.va) return; asa.va = null; document.body.classList.remove('estirando'); gusto.alto = zona.offsetHeight; guardarGusto(); };
+asa.ondblclick = () => { delete gusto.alto; ponerAlto(); guardarGusto(); };
+asa.onkeydown = e => { const d = { ArrowUp: -16, ArrowDown: 16 }[e.key]; if (d) { e.preventDefault(); ponerAlto(zona.offsetHeight + d); guardarGusto(); } };
+addEventListener('resize', () => ponerAlto());
 $('#elegirLoca').onclick = () => elegirLoca(!eligiendo); $('#listo').onclick = () => elegirLoca(false);
 alto.onclick = e => {
   if (eligiendo) { const ruta = e.target.closest('.can')?.dataset.r; if (ruta) orden('loca_poner', { ruta }); return; }
@@ -503,7 +559,7 @@ $('#prendio').onclick = () => votar(true, true); $('#enfrio').onclick = () => vo
 $('#aviso').onclick = () => orden('avisos');
 // Arrancar o terminar la hora loca por error daña la fiesta: hay que tocar dos veces, y un doble toque rápido no cuenta.
 $('#verLista').onclick = () => cajon(true);
-$('#locaYa').onclick = $('#locaYa2').onclick = $('#locaYa3').onclick = e => {
+$('#locaYa').onclick = $('#locaYa3').onclick = e => {
   const b = e.currentTarget, t = performance.now();
   if (seguroLoca.b !== b) { seguroLoca = { b, t }; pintar(); setTimeout(() => { if (seguroLoca.b === b && seguroLoca.t === t) { seguroLoca = {}; pintar(); } }, 5000); return; }
   if (t - seguroLoca.t < 600) return;
@@ -548,7 +604,7 @@ $('#aLetra').onclick = e => {
   gusto.letra = b.dataset.v; vestir(); guardarGusto();
 };
 $('#aOnda').onclick = e => { const b = e.target.closest('button'); if (b) { gusto.onda = b.dataset.v; vestir(); guardarGusto(); } };
-ESCENA.poner($('#gl')); vestir();
+ESCENA.poner($('#gl')); vestir(); ponerAlto();
 
 /* ---------- Versión nueva: un toque actualiza, cierra y vuelve a abrir ---------- */
 const nueva = { v: null, estado: '', vista: 0 };

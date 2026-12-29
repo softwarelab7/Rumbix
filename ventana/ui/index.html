@@ -30,23 +30,32 @@
   <button id="locaYa3" class="loca"></button>
 </section>
 
-<section id="noche" aria-label="La noche: lo que sonó, lo que suena y lo que viene">
-  <div id="linea"></div>
-  <button id="verLista" hidden></button>
-  <div id="locaTarjeta">
-    <button id="abrirLoca" aria-expanded="false" aria-controls="cajon"><small id="locaResumen"></small><strong>Hora loca</strong></button>
-    <button id="locaYa" class="loca">¡Arrancar ya!</button>
+
+<section id="cara" aria-label="La que suena y la que sigue">
+  <div id="ahora">
+    <span class="rot">Suena</span>
+    <span class="car" id="caraAhora"></span>
+    <h2 id="titulo"></h2>
+    <p id="datos"></p>
+  </div>
+  <div id="escena" aria-label="Onda de las dos canciones">
+    <canvas id="gl" aria-hidden="true"></canvas>
+    <canvas id="lienzo"></canvas>
+  </div>
+  <div id="sigue" title="Toca para cambiarla">
+    <span class="rot"></span>
+    <span class="car"></span>
+    <h2></h2>
+    <p></p>
+    <label class="casilla"><input type="checkbox" id="automatico"><span></span>Mezcla automática</label>
   </div>
   <p id="vacio"></p>
   <div id="retomar" hidden><span class="car"></span><span class="dos"><strong></strong><small></small></span><button class="loca" id="retomarSi">Seguir donde iba</button><button id="retomarNo">Empezar otra</button></div>
 </section>
+<div id="asa" role="separator" aria-orientation="horizontal" aria-label="Tamaño de la onda" tabindex="0" title="Arrastra para cambiar el tamaño. Doble clic para volver al normal"><i></i></div>
 
 <main>
-  <section id="ahora" aria-label="Lo que suena">
-    <span class="car" id="caraAhora"></span>
-    <div>
-      <h2 id="titulo"></h2>
-      <p id="datos"></p>
+  <section id="control" aria-label="Controles">
       <div id="mandos">
         <button id="play" class="fuerte"></button>
         <button id="mezclar"><i></i><span>Mezclar ya</span></button>
@@ -57,13 +66,17 @@
         <label class="desliza">Volumen <input type="range" id="volumen" min="0" max="1" step="0.01"></label>
         <label class="desliza">Mezcla de <output id="mezclaTxt"></output> <input type="range" id="mezcla" min="3" max="20" step="1"></label>
       </div>
-    </div>
   </section>
 
-  <section id="escena" aria-label="Onda de la canción">
-    <canvas id="gl" aria-hidden="true"></canvas>
-    <canvas id="lienzo"></canvas>
+  <section id="noche" aria-label="Lo que viene después">
+    <div id="linea"></div>
+    <button id="verLista" hidden></button>
   </section>
+
+    <div id="pegan">
+      <div class="titulo"><h3>También pegan</h3></div>
+      <div id="sugerencias"></div>
+    </div>
 
   <section id="pads" aria-label="Efectos de la hora loca" hidden>
     <div class="tira" id="padFx"></div>
@@ -72,9 +85,9 @@
   </section>
 
   <section id="biblioteca" aria-label="Tu música">
-    <div id="pegan">
-      <div class="titulo"><h3>También pegan</h3><label class="casilla"><input type="checkbox" id="automatico"><span></span>Mezcla automática</label></div>
-      <div id="sugerencias"></div>
+    <div id="locaTarjeta">
+      <button id="abrirLoca" aria-expanded="false" aria-controls="cajon"><strong>Hora loca</strong><small id="locaResumen"></small><i></i></button>
+      <button id="locaYa" class="loca">¡Arrancar ya!</button>
     </div>
     <div class="titulo">
       <h3><span id="tituloLista">Tu música</span> <small id="cuantas"></small></h3>
@@ -86,33 +99,32 @@
       <span>Ordenar por</span><button data-o="titulo">Nombre<i></i></button><button data-o="bpm">BPM<i></i></button><button data-o="num">Tono<i></i></button><button data-o="energia">Energía<i></i></button><button data-o="genero">Género<i></i></button><button id="irSuena" title="Ir a la canción que está sonando (tecla S)"></button>
     </div>
     <div id="lista" tabindex="-1"><div id="alto"></div></div>
+    <section id="cajon" aria-label="Hora loca" inert>
+      <div class="ajustes">
+        <div class="fila">
+          <label class="casilla"><input type="checkbox" id="programada"><span></span>Empieza sola a las</label>
+          <span class="hora"><button class="sel" id="h" aria-haspopup="true" aria-label="Hora"></button>:<button class="sel" id="m" aria-haspopup="true" aria-label="Minutos"></button><button class="sel" id="ap" aria-label="a. m. o p. m."></button></span>
+        </div>
+        <div class="fila">
+          <span class="campo">Dura <button class="sel" id="dura" aria-haspopup="true"></button></span>
+          <span class="campo">Cada canción <button class="sel" id="corte" aria-haspopup="true"></button></span>
+        </div>
+      </div>
+      <p id="cuenta2"></p>
+      <div class="fila" id="locaBotones">
+        <button id="carpetaLoca">Elegir carpeta</button>
+        <button id="elegirLoca">Elegir canciones</button>
+        <button id="ordenar">Ordenar para que peguen</button>
+        <button id="prendidas">Agregar las que más prenden</button>
+      </div>
+      <p id="locaCarpeta" hidden><span></span><button id="sinCarpeta" aria-label="Dejar de usar esta carpeta"></button></p>
+      <div id="locaCurva" aria-hidden="true"></div>
+      <ol id="locaLista"></ol>
+      <p id="locaVacia" class="tenue">Elige una carpeta, o canciones sueltas. Si dejas la lista vacía, pone las más movidas y las que más han prendido.</p>
+    </section>
   </section>
 </main>
 
-<section id="cajon" aria-label="Hora loca" inert>
-  <header><h2>Hora loca</h2><button id="locaYa2" class="loca">¡Arrancar ya!</button><button id="cerrarLoca" aria-label="Cerrar"></button></header>
-  <div class="ajustes">
-    <div class="fila">
-      <label class="casilla"><input type="checkbox" id="programada"><span></span>Empieza sola a las</label>
-      <span class="hora"><button class="sel" id="h" aria-haspopup="true" aria-label="Hora"></button>:<button class="sel" id="m" aria-haspopup="true" aria-label="Minutos"></button><button class="sel" id="ap" aria-label="a. m. o p. m."></button></span>
-    </div>
-    <div class="fila">
-      <span class="campo">Dura <button class="sel" id="dura" aria-haspopup="true"></button></span>
-      <span class="campo">Cada canción <button class="sel" id="corte" aria-haspopup="true"></button></span>
-    </div>
-  </div>
-  <p id="cuenta2"></p>
-  <div class="fila" id="locaBotones">
-    <button id="carpetaLoca">Elegir carpeta</button>
-    <button id="elegirLoca">Elegir canciones</button>
-    <button id="ordenar">Ordenar para que peguen</button>
-    <button id="prendidas">Agregar las que más prenden</button>
-  </div>
-  <p id="locaCarpeta" hidden><span></span><button id="sinCarpeta" aria-label="Dejar de usar esta carpeta"></button></p>
-  <div id="locaCurva" aria-hidden="true"></div>
-  <ol id="locaLista"></ol>
-  <p id="locaVacia" class="tenue">Elige una carpeta, o canciones sueltas. Si dejas la lista vacía, pone las más movidas y las que más han prendido.</p>
-</section>
 
 <section id="aspecto" aria-label="Apariencia" hidden>
   <h3>La onda</h3>

@@ -77,7 +77,7 @@ if (!window.__TAURI__) window.DEMO = (() => {
     if (!E.cita || (E.mezclarYa && !E.cita.pedida)) {
       const fr = onda(cual).frases.map(f => f[0]).filter(f => f > act.seg + .3), g = 60 / cual.bpm;
       const en = E.mezclarYa ? fr[0] : fr.filter(f => f < cual.duracion - 14).pop();
-      E.cita = { en: en ?? act.seg + g, pedida: E.mezclarYa };
+      E.cita = { en: en ?? act.seg + g, cue: 0, pedida: E.mezclarYa };
     }
     E.cita.falta = Math.max(0, (E.cita.en - act.seg) / act.vel);
     if (E.cita.falta < .06 || E.sinEsperar) {
@@ -120,6 +120,7 @@ if (!window.__TAURI__) window.DEMO = (() => {
   };
   return async (cmd, x) => {
     if (cmd === 'biblioteca') return { rev: E.rev, canciones: structuredClone(bib) };
+    if (cmd === 'onda_de') return onda(de(x.ruta));
     if (cmd === 'onda') { const d = E.decks[x.deck]; return d.ruta ? onda(de(d.ruta)) : null; }
     if (cmd === 'orden') return orden(x.que, x.a);
     if (cmd === 'caratula') { // Portadas inventadas, solo para la demostración.

@@ -55,7 +55,9 @@ así que la verificación en dos pasos de la cuenta sigue siendo indispensable.
 - **No repite**: lo que ya sonó en la fiesta no vuelve a salir en Qué sigue, aunque cierres la app. Pasadas 8 horas empieza de cero.
 - **Carpetas al día**: si copias, mueves o borras canciones, Rumbix se da cuenta solo.
 - **Género y carátula**: salen del archivo o de la carpeta, sin internet. El género se puede corregir por artista.
-- **La noche en una línea**: cada canción es un bloque con su carátula y la hora a la que entra; más alto, más movida.
+- **La que suena a un lado y la que sigue al otro**, con la onda que va de la una a la otra: se ve venir la próxima y dónde se cruzan.
+  La barra de abajo encoge o agranda las carátulas y la onda en proporción; doble clic la devuelve al tamaño normal.
+- **Lo que viene después**: cada canción es un bloque con su carátula y la hora a la que entra; más alto, más movida.
   Se arrastra una canción al puesto que uno quiera; lo demás lo escoge Rumbix. Un clic en un bloque deja ponerlo ya o quitarlo.
 - **La onda** se mueve con los datos reales de la canción: bajos, voz y brillos por separado. Hay tres: Seda (una cinta de hilos),
   Aurora (cortinas de luz) y Perlas (un manto de bolitas). Al mezclar, una se encoge mientras la otra crece. Sin tarjeta de video, dibuja barras sencillas.
@@ -74,7 +76,7 @@ así que la verificación en dos pasos de la cuenta sigue siendo indispensable.
 - **La que suena** (tecla S) lleva la lista hasta la canción que está sonando.
 - **Prendió** (tecla P) y **Enfrió** (tecla E): dile a la app cómo respondió la gente a lo que suena.
   Lo recuerda de una fiesta a otra. Toca de nuevo el mismo botón para quitar el voto.
-- **Hora loca** se abre como un panel desde la derecha: arma la lista (en la ventana nueva, con **Elegir canciones**; en la anterior, con **+ Loca**), pon la hora y marca «Empieza sola a las».
+- **Hora loca** es la barra rosada encima de tu música; se despliega ahí mismo, en rojo: arma la lista (en la ventana nueva, con **Elegir canciones**; en la anterior, con **+ Loca**), pon la hora y marca «Empieza sola a las».
   También puedes elegir una **carpeta**: si ya está dentro de tu música, o tiene copias de canciones que ya agregaste, no se duplican.
   Las canciones que copies ahí después entran solas al abrir la app. Lo que está en esta lista no suena antes de la hora loca.
   Siempre entra con un cruce corto de 4 segundos, para que se sienta el golpe; las demás se mezclan normal.
