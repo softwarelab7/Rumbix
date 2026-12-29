@@ -13,6 +13,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::analisis::{self, Cancion};
 use crate::audio::{EXTENSIONES, Pista};
+use crate::fiesta::{self, Extra, Perfil};
+use crate::grabar;
 use crate::motor::{CORTE_RAPIDO, Motor};
 use crate::sugerir::{self, Pista as Votos, Rumbo, Sugerencia};
 
@@ -35,6 +37,16 @@ pub struct Ajustes {
     /// Control desde el teléfono: si está prendido y la clave de su dirección.
     pub control: bool,
     pub clave: String,
+    /// Los invitados pueden pedir canciones, y la clave de su página.
+    pub pedidos: bool,
+    pub clave_pedidos: String,
+    pub perfiles: Vec<Perfil>,
+    /// El perfil que se está usando.
+    pub perfil: String,
+    /// Carpetas de donde sale la música hoy. Vacío: de todas.
+    pub musica: Vec<String>,
+    /// Tarjeta donde están los audífonos.
+    pub audifonos: Option<String>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -78,6 +90,12 @@ impl Default for Ajustes {
             voces: vec![],
             control: false,
             clave: String::new(),
+            pedidos: false,
+            clave_pedidos: String::new(),
+            perfiles: fiesta::perfiles_de_fabrica(),
+            perfil: String::new(),
+            musica: vec![],
+            audifonos: None,
         }
     }
 }
@@ -123,6 +141,7 @@ pub struct Dj {
     pub siguiente: Option<(String, bool)>,
     pub cargada: Option<String>,
     pub noche: Noche,
+    pub extra: Extra,
     guardar_noche: bool,
     voces_listas: HashMap<String, Arc<Pista>>,
     /// Lo que la persona puso en la línea de la noche, después de la siguiente.
@@ -200,6 +219,7 @@ impl Dj {
             noche: leer::<Noche>("noche.json")
                 .filter(|n| Local::now().timestamp() - n.ultima < OTRA_FIESTA)
                 .unwrap_or_default(),
+            extra: Extra::default(),
             guardar_noche: false,
             voces_listas: HashMap::new(),
             fila: vec![],
@@ -289,7 +309,7 @@ impl Dj {
     pub fn que_viene(&mut self, n: usize) -> Vec<String> {
         let Some(actual) = self.sonando.clone() else { return vec![] };
         let clave = format!(
-            "{n} {} {:?} {:?} {:?} {:?} {} {} {} {}",
+            "{n} {} {:?} {:?} {:?} {:?} {} {} {} {:?}",
             actual.ruta,
             self.siguiente,
             self.fila,
@@ -298,7 +318,7 @@ impl Dj {
             self.noche.sonaron.len(),
             self.revision,
             self.ajustes.automatico,
-            self.saltadas.len()
+            (self.saltadas.len(), &self.ajustes.musica)
         );
         if self.pronostico.0 == clave {
             return self.pronostico.1.clone();
@@ -314,14 +334,16 @@ impl Dj {
             if self.loca.is_none() { self.ajustes.loca.lista.iter().collect() } else { HashSet::new() };
         while v.len() < n && (self.ajustes.automatico || self.loca.is_some()) {
             let ultima = v.last().and_then(|r| self.buscar(r)).unwrap_or(&actual);
+            let ya: Vec<&Cancion> = v.iter().filter_map(|r| self.buscar(r)).map(|c| c.as_ref()).chain([actual.as_ref()]).collect();
             let otra = sugerir::sugerir(
                 ultima,
-                self.biblioteca.iter().map(|c| c.as_ref()),
+                self.biblioteca.iter().map(|c| c.as_ref()).filter(|c| c.falla.is_none() && !ya.iter().any(|y| sugerir::misma(y, c))),
                 self.rumbo(),
                 |r| {
                     !self.rotas.contains(r)
                         && !self.noche.sonaron.contains_key(r)
                         && !self.saltadas.contains(r)
+                        && self.es_de_hoy(r)
                         && !reservadas.iter().any(|x| *x == r)
                         && !v.iter().any(|x| x == r)
                 },
@@ -354,7 +376,7 @@ impl Dj {
         // Primer "play": arranca con lo elegido o con algo suave de la biblioteca.
         if self.siguiente.is_none()
             && let Some(c) = self.biblioteca.iter().min_by(|a, b| {
-                let p = |c: &Cancion| (self.ajustes.loca.lista.contains(&c.ruta), c.a.energia);
+                let p = |c: &Cancion| (self.ajustes.loca.lista.contains(&c.ruta) || !self.es_de_hoy(&c.ruta), c.a.energia);
                 let (x, y) = (p(a), p(b));
                 x.0.cmp(&y.0).then(x.1.total_cmp(&y.1))
             })
@@ -626,7 +648,11 @@ impl Dj {
     }
 
     pub fn rumbo(&self) -> Rumbo {
-        if self.loca.is_some() { Rumbo::Tope } else { self.ajustes.rumbo }
+        match self.ajustes.rumbo {
+            _ if self.loca.is_some() => Rumbo::Tope,
+            Rumbo::Mantener if self.extra.subiendo > 0 => Rumbo::Subir,
+            r => r,
+        }
     }
 
     pub fn recalcular(&mut self) {
@@ -643,11 +669,13 @@ impl Dj {
         let calcular = |repetir: bool| {
             sugerir::sugerir(
                 &actual,
-                self.biblioteca.iter().map(|c| c.as_ref()),
+                // Las dañadas solo suenan si alguien las pide, o si no queda nada más.
+                self.biblioteca.iter().map(|c| c.as_ref()).filter(|c| c.falla.is_none()),
                 rumbo,
                 |r| {
                     !self.rotas.contains(r)
                         && !self.saltadas.contains(r)
+                        && self.es_de_hoy(r)
                         && !reservadas.iter().any(|x| *x == r)
                         && match self.noche.sonaron.get(r) {
                             Some(puesto) => repetir && *puesto <= hace_poco,
@@ -678,7 +706,7 @@ impl Dj {
     }
 
     /// Decide qué canción sigue: lo que eligió la persona, la lista loca, o la mejor sugerencia.
-    fn decidir(&mut self) {
+    pub(crate) fn decidir(&mut self) {
         if let Some((_, true)) = self.siguiente {
             return;
         }
@@ -794,6 +822,7 @@ pub fn paso(dj: &Mutex<Dj>, motor: &Mutex<Motor>, ahora: DateTime<Local>) {
         let (suena, mezclando, mut limite, seg, entrada, vel, cita) = {
             let mut m = motor.lock().unwrap();
             m.volumen = d.ajustes.volumen;
+            m.fondo = d.volumen_de_fondo();
             if !m.en_transicion() {
                 m.corta = d.abre_loca;
             }
@@ -880,6 +909,8 @@ fn anotar(d: &mut Dj, c: Arc<Cancion>, ahora: DateTime<Local>) {
     }
     d.fila.retain(|r| *r != c.ruta);
     d.marcar_sonada(&c, ahora);
+    d.cumplir_pedido(&c.ruta);
+    d.extra.subiendo = if c.a.energia >= 6.0 { 0 } else { d.extra.subiendo.saturating_sub(1) };
     if d.siguiente.as_ref().is_some_and(|s| s.0 == c.ruta) {
         d.siguiente = None;
     }
@@ -931,6 +962,8 @@ pub fn tocar_voz(dj: Arc<Mutex<Dj>>, motor: Arc<Mutex<Motor>>, cual: usize) {
 
 /// Todas las canciones que hay en unas carpetas o archivos, sin repetir rutas.
 fn encontrar(rutas: &[PathBuf]) -> Vec<PathBuf> {
+    let grabadas = grabar::carpeta();
+    let grabadas = grabadas.canonicalize().unwrap_or(grabadas);
     let v: std::collections::BTreeSet<PathBuf> = rutas
         .iter()
         .flat_map(|r| walkdir::WalkDir::new(r).follow_links(true).into_iter().flatten())
@@ -941,6 +974,8 @@ fn encontrar(rutas: &[PathBuf]) -> Vec<PathBuf> {
             !oculto && p.is_file() && ext.is_some_and(|e| EXTENSIONES.contains(&e.as_str()))
         })
         .map(|p| p.canonicalize().unwrap_or(p))
+        // Las noches grabadas no son canciones.
+        .filter(|p| !p.starts_with(&grabadas))
         .collect();
     v.into_iter().collect()
 }
@@ -1102,6 +1137,8 @@ fn revisar(dj: &Mutex<Dj>, v: &mut Vigia) {
         }
     }
 
+    dj.lock().unwrap().extra.malas.retain(|r, _| Path::new(r).exists());
+
     // 2. Archivos nuevos dentro de las carpetas que la persona agregó.
     let conocidas: HashSet<String> = dj.lock().unwrap().biblioteca.iter().map(|c| c.ruta.clone()).collect();
     let por_traer: Vec<PathBuf> = nuevas
@@ -1239,8 +1276,16 @@ fn incorporar(dj: &Mutex<Dj>, rutas: &[PathBuf], cada: impl Fn(&mut Dj, &str) + 
                     let mut d = dj.lock().unwrap();
                     d.progreso.hechas += 1;
                     match r {
-                        Ok(c) => {
+                        Ok(mut c) => {
                             let ruta = c.ruta.clone();
+                            d.extra.malas.remove(&ruta);
+                            // Si la persona había corregido el ritmo al doble o a la mitad, se respeta.
+                            if let Some(v) = d.buscar(&ruta).filter(|v| v.a.bpm > 0.0 && v.modificado == c.modificado) {
+                                let veces = v.a.bpm / c.a.bpm;
+                                if [0.5, 2.0].iter().any(|k| (veces / k - 1.0).abs() < 0.03) {
+                                    c.a.bpm = v.a.bpm;
+                                }
+                            }
                             d.biblioteca.retain(|x| x.ruta != ruta);
                             d.biblioteca.push(Arc::new(c));
                             d.guardar_biblioteca = true;
@@ -1248,8 +1293,7 @@ fn incorporar(dj: &Mutex<Dj>, rutas: &[PathBuf], cada: impl Fn(&mut Dj, &str) + 
                             cada(&mut d, &ruta);
                         }
                         Err(e) => {
-                            let n = p.file_name().unwrap_or_default().to_string_lossy().into_owned();
-                            d.avisos.push(format!("No pude analizar «{n}»: {e}"));
+                            d.extra.malas.insert(p.to_string_lossy().into_owned(), e);
                         }
                     }
                     if d.progreso.hechas == d.progreso.total {
@@ -1280,6 +1324,7 @@ mod pruebas {
             siguiente: None,
             cargada: None,
             noche: Noche::default(),
+            extra: Extra::default(),
             guardar_noche: false,
             voces_listas: HashMap::new(),
             fila: vec![],
@@ -1374,6 +1419,78 @@ mod pruebas {
     }
 
     #[test]
+    fn un_pedido_entra_donde_mejor_pega_y_se_cumple() {
+        use crate::fiesta::Suerte;
+        let (dj, m, r) = fiesta(
+            "pedido",
+            &[("a", 120.0, 5.0), ("b", 121.0, 5.0), ("c", 122.0, 5.0), ("d", 123.0, 5.0), ("pedida", 123.0, 5.0)],
+        );
+        let mut t = Local::now();
+        dj.lock().unwrap().elegir(&r[0], true);
+        avanzar(&dj, &m, &mut t, 5);
+        let id = {
+            let mut d = dj.lock().unwrap();
+            d.saltadas.insert(r[4].clone());
+            let id = d.pedir(&r[4], "Marta", "x").unwrap();
+            assert_eq!(d.pedir(&r[4], "Luis", "y").unwrap(), id, "la misma canción suma, no se repite");
+            assert_eq!(d.extra.pedidos[0].votos.len(), 2);
+            d.pedir(&r[2], "", "x").unwrap();
+            d.pedir(&r[3], "", "x").unwrap();
+            assert!(d.pedir(&r[0], "", "x").is_err(), "máximo tres por persona");
+            d.rechazar_pedido(2);
+            d.aceptar_pedido(id);
+            let v = d.que_viene(5);
+            assert_eq!(v[0], r[1], "la que sigue no se mueve");
+            assert!(v.contains(&r[4]), "{v:?}");
+            id
+        };
+        let orden = avanzar(&dj, &m, &mut t, 230);
+        assert!(orden.contains(&r[4]));
+        let d = dj.lock().unwrap();
+        assert_eq!(d.extra.pedidos.iter().find(|p| p.id == id).unwrap().suerte, Suerte::Sono);
+        assert_eq!(d.extra.pedidos.iter().find(|p| p.id == 2).unwrap().suerte, Suerte::No);
+    }
+
+    #[test]
+    fn la_comida_es_suave_y_despues_sube_de_a_poquitos() {
+        let (dj, m, r) = fiesta("comida", &[("a", 120.0, 3.0), ("dura", 120.0, 9.0), ("suave", 90.0, 2.0), ("media", 121.0, 4.5)]);
+        let mut t = Local::now();
+        let mut d = dj.lock().unwrap();
+        d.cambiar_rumbo(Rumbo::Comida);
+        d.elegir(&r[0], true);
+        drop(d);
+        avanzar(&dj, &m, &mut t, 5);
+        assert_eq!(dj.lock().unwrap().sugerencias[0].ruta, r[2]);
+        assert!(m.lock().unwrap().fondo < 0.6);
+        dj.lock().unwrap().cambiar_rumbo(Rumbo::Mantener);
+        avanzar(&dj, &m, &mut t, 1);
+        let f = m.lock().unwrap().fondo;
+        assert!(f < 0.7, "el volumen no salta: {f}");
+        assert_eq!(dj.lock().unwrap().rumbo(), Rumbo::Subir);
+        assert_eq!(dj.lock().unwrap().sugerencias[0].ruta, r[3], "primero la media, no la dura");
+    }
+
+    #[test]
+    fn un_perfil_arma_la_fiesta_y_limita_la_musica() {
+        let (dj, _, r) = fiesta("perfil", &[("a", 120.0, 5.0), ("b", 121.0, 5.0)]);
+        let mut d = dj.into_inner().unwrap();
+        let carpeta = Path::new(&r[0]).parent().unwrap().to_string_lossy().into_owned();
+        d.ajustes.musica = vec![carpeta];
+        d.ajustes.loca.lista = vec![r[1].clone()];
+        d.ajustes.mezcla = 7.0;
+        d.guardar_perfil("  Grado de Ana ");
+        d.usar_perfil("Matrimonio");
+        assert_eq!((d.ajustes.rumbo, d.ajustes.loca.programada, d.ajustes.musica.len()), (Rumbo::Comida, true, 0));
+        assert_eq!(d.ajustes.loca.lista.len(), 1, "los de fábrica no borran la lista");
+        d.ajustes.loca.lista.clear();
+        d.usar_perfil("Grado de Ana");
+        assert_eq!((d.ajustes.mezcla, d.ajustes.loca.lista.len()), (7.0, 1));
+        assert!(d.es_de_hoy(&r[0]) && !d.es_de_hoy("/otra/x.mp3"));
+        d.borrar_perfil("Grado de Ana");
+        assert_eq!(d.ajustes.perfiles.len(), 2);
+    }
+
+    #[test]
     fn no_repite_hasta_que_suene_todo() {
         let (dj, m, r) = fiesta("repite", &[("a", 120.0, 5.0), ("copia", 120.0, 5.0), ("c", 124.0, 5.0), ("d", 126.0, 5.0)]);
         {
@@ -1390,7 +1507,7 @@ mod pruebas {
         // La copia cuenta como ya sonada.
         assert_eq!(sug(&dj), [r[2].clone(), r[3].clone()]);
         dj.lock().unwrap().olvidar_sonadas(None);
-        assert_eq!(sug(&dj).len(), 3);
+        assert_eq!(sug(&dj).len(), 2);
         assert_eq!(avanzar(&dj, &m, &mut t, 1), [r[0].clone()], "olvidar no cambia lo que suena");
         // Ocho horas después ya es otra fiesta.
         let c = dj.lock().unwrap().biblioteca[3].clone();

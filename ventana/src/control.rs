@@ -5,6 +5,7 @@ use std::io::{Cursor, Read};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use rumbix::fiesta::Suerte;
 use serde_json::{Value, json};
 use tiny_http::{Header, Method, Response, Server};
 
@@ -14,7 +15,7 @@ const PUERTO: u16 = 7373;
 static CORRIENDO: AtomicBool = AtomicBool::new(false);
 
 /// Lo único que se puede hacer desde el teléfono. Nada que borre música ni toque archivos.
-const PERMITIDAS: &[&str] = &["alternar", "mezclar", "votar", "elegir", "soltar", "loca_ya", "loca_fin", "efecto", "voz", "ajuste"];
+const PERMITIDAS: &[&str] = &["alternar", "mezclar", "votar", "elegir", "soltar", "loca_ya", "loca_fin", "efecto", "voz", "ajuste", "pedido_si", "pedido_no"];
 const AJUSTES: &[&str] = &["volumen", "rumbo", "automatico", "anima"];
 
 fn clave_nueva() -> Option<String> {
@@ -49,11 +50,24 @@ pub fn datos(app: &App) -> Value {
         let d = app.dj.lock().unwrap();
         (d.ajustes.control, d.ajustes.clave.clone())
     };
+    codigo_de(si, &format!("/?k={clave}"))
+}
+
+/// Lo mismo, para la página donde los invitados piden canciones.
+pub fn datos_pedidos(app: &App) -> Value {
+    let (si, clave) = {
+        let d = app.dj.lock().unwrap();
+        (d.ajustes.pedidos, d.ajustes.clave_pedidos.clone())
+    };
+    codigo_de(si, &format!("/p?k={clave}"))
+}
+
+fn codigo_de(si: bool, camino: &str) -> Value {
     if !si || !CORRIENDO.load(Ordering::Relaxed) {
         return json!({ "prendido": false });
     }
     let Some(ip) = direccion() else { return json!({ "prendido": true, "red": false }) };
-    let url = format!("http://{ip}:{PUERTO}/?k={clave}");
+    let url = format!("http://{ip}:{PUERTO}{camino}");
     let codigo = qrcode::QrCode::new(&url).ok();
     let (lado, puntos) = codigo.map_or((0, String::new()), |c| {
         (c.width(), c.to_colors().iter().map(|x| if *x == qrcode::Color::Dark { '1' } else { '0' }).collect())
@@ -74,11 +88,30 @@ pub fn poner(app: &App, si: bool) -> Result<(), String> {
     if si { arrancar(app) } else { Ok(()) }
 }
 
+/// Abre o cierra los pedidos. Al cerrar, el código viejo deja de servir.
+pub fn poner_pedidos(app: &App, si: bool) -> Result<(), String> {
+    {
+        let mut d = app.dj.lock().unwrap();
+        if !si || d.ajustes.clave_pedidos.is_empty() {
+            // Corta, porque alguien puede tener que escribirla.
+            d.ajustes.clave_pedidos = clave_nueva().ok_or("no pude crear la clave")?[..10].to_string();
+        }
+        d.ajustes.pedidos = si;
+        d.guardar_ajustes = true;
+    }
+    if si { arrancar(app) } else { Ok(()) }
+}
+
 pub fn arrancar(app: &App) -> Result<(), String> {
     if CORRIENDO.swap(true, Ordering::SeqCst) {
         return Ok(());
     }
-    let s = match Server::http(("0.0.0.0", PUERTO)) {
+    // Si se acaba de apagar, el puerto se demora un momento en quedar libre.
+    let abierto = (0..12).find_map(|i| {
+        std::thread::sleep(Duration::from_millis(if i == 0 { 0 } else { 250 }));
+        Server::http(("0.0.0.0", PUERTO)).ok()
+    });
+    let s = match abierto.map_or_else(|| Server::http(("0.0.0.0", PUERTO)), Ok) {
         Ok(s) => std::sync::Arc::new(s),
         Err(e) => {
             CORRIENDO.store(false, Ordering::SeqCst);
@@ -95,7 +128,8 @@ pub fn arrancar(app: &App) -> Result<(), String> {
                     Err(_) => std::thread::sleep(Duration::from_millis(200)),
                 }
                 // Apagado: se cierra el puerto de verdad.
-                if !app.dj.lock().unwrap().ajustes.control {
+                let sigue = { let a = &app.dj.lock().unwrap().ajustes; a.control || a.pedidos };
+                if !sigue {
                     CORRIENDO.store(false, Ordering::SeqCst);
                     return;
                 }
@@ -126,6 +160,9 @@ fn atender(app: &App, mut r: tiny_http::Request) {
         (d.ajustes.control, d.ajustes.clave.clone())
     };
     let vale = si && iguales(&k, &clave);
+    if camino == "/p" || camino.starts_with("/p/") {
+        return invitado(app, r, &camino, &busca, &k);
+    }
     let (codigo, tipo, cuerpo) = match (r.method(), camino.as_str()) {
         _ if !vale => (403, "text/html; charset=utf-8", "<meta name=viewport content='width=device-width'><p style='font:18px sans-serif;padding:24px'>Vuelve a escanear el código desde Rumbix.".as_bytes().to_vec()),
         (Method::Get, "/") => (200, "text/html; charset=utf-8", include_bytes!("../movil.html").to_vec()),
@@ -154,10 +191,133 @@ fn atender(app: &App, mut r: tiny_http::Request) {
         }
         _ => (404, "text/plain", vec![]),
     };
+    responder(r, codigo, tipo, cuerpo);
+}
+
+fn responder(r: tiny_http::Request, codigo: u16, tipo: &str, cuerpo: Vec<u8>) {
     let n = cuerpo.len();
     let mut s = Response::new(tiny_http::StatusCode(codigo), vec![], Cursor::new(cuerpo), Some(n), None);
     for (a, b) in [("Content-Type", tipo), ("Cache-Control", if tipo == "image/jpeg" { "private, max-age=86400" } else { "no-store" }), ("Referrer-Policy", "no-referrer"), ("X-Content-Type-Options", "nosniff")] {
         s.add_header(Header::from_bytes(a, b).unwrap());
     }
     let _ = r.respond(s);
+}
+
+/// Un identificador que no revela en qué carpeta está la canción.
+fn seudonimo(ruta: &str) -> String {
+    let h = ruta.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3));
+    format!("{h:016x}")
+}
+
+fn llano(s: &str) -> String {
+    s.to_lowercase()
+        .chars()
+        .map(|c| match c { 'á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' | 'ü' => 'u', 'ñ' => 'n', c => c })
+        .collect()
+}
+
+/// La página de los invitados. Solo pueden buscar por nombre y pedir: no controlan nada
+/// ni ven archivos, carpetas o ajustes.
+fn invitado(app: &App, mut r: tiny_http::Request, camino: &str, busca: &str, k: &str) {
+    let campo = |n: &str| {
+        let v = busca.split('&').find_map(|p| p.strip_prefix(n)?.strip_prefix('=')).unwrap_or("");
+        descifrar(v)
+    };
+    let vale = {
+        let d = app.dj.lock().unwrap();
+        d.ajustes.pedidos && iguales(k, &d.ajustes.clave_pedidos)
+    };
+    if !vale {
+        let m = "<meta charset=utf-8><meta name=viewport content='width=device-width'><p style='font:18px sans-serif;padding:24px'>Los pedidos están cerrados. Vuelve a escanear el código.";
+        return responder(r, 403, "text/html; charset=utf-8", m.as_bytes().to_vec());
+    }
+    // El aparato lo inventa la página; junto con la dirección evita que uno solo llene la fila.
+    let red = r.remote_addr().map(|a| a.ip().to_string()).unwrap_or_default();
+    let ficha = |c: &rumbix::analisis::Cancion, suerte: &str| json!({
+        "id": seudonimo(&c.ruta), "titulo": c.titulo, "artista": c.artista, "suerte": suerte,
+    });
+    let json_ = "application/json";
+    match (r.method(), camino) {
+        (Method::Get, "/p") => responder(r, 200, "text/html; charset=utf-8", include_bytes!("../pedidos.html").to_vec()),
+        (Method::Get, "/p/icono.png") => responder(r, 200, "image/png", include_bytes!("../icons/icon.png").to_vec()),
+        (Method::Get, "/p/caratula") => {
+            let id = campo("id");
+            let ruta = app.dj.lock().unwrap().biblioteca.iter().find(|c| seudonimo(&c.ruta) == id).map(|c| c.ruta.clone());
+            let v = ruta.map(|r| crate::caratula_de(app, &r)).unwrap_or_default();
+            responder(r, if v.is_empty() { 404 } else { 200 }, "image/jpeg", v)
+        }
+        (Method::Get, "/p/buscar") => {
+            let q = llano(&campo("q"));
+            let palabras: Vec<&str> = q.split_whitespace().take(6).collect();
+            let v: Vec<Value> = {
+                let d = app.dj.lock().unwrap();
+                let hay = |c: &rumbix::analisis::Cancion| {
+                    let t = llano(&format!("{} {} {}", c.titulo, c.artista, rumbix::genero::de(c, &d.ajustes.generos)));
+                    palabras.iter().all(|p| t.contains(p))
+                };
+                let mut v: Vec<&rumbix::analisis::Cancion> = vec![];
+                for c in d.biblioteca.iter().filter(|c| !palabras.is_empty() && c.falla.is_none() && d.es_de_hoy(&c.ruta) && hay(c)) {
+                    if v.len() < 25 && !v.iter().any(|x| rumbix::sugerir::misma(x, c)) {
+                        v.push(c);
+                    }
+                }
+                v.into_iter().map(|c| ficha(c, if d.noche.sonaron.contains_key(&c.ruta) { "ya" } else { "" })).collect()
+            };
+            responder(r, 200, json_, json!(v).to_string().into_bytes())
+        }
+        (Method::Get, "/p/estado") => {
+            let yo = format!("{red} {}", campo("yo"));
+            let e = {
+                let d = app.dj.lock().unwrap();
+                let suyos: Vec<Value> = d.extra.pedidos.iter().rev().filter(|p| p.votos.contains(&yo)).take(12).filter_map(|p| {
+                    let s = match p.suerte { Suerte::Espera => "espera", Suerte::Aceptada => "viene", Suerte::Sono => "sono", Suerte::No => "no" };
+                    d.buscar(&p.ruta).map(|c| ficha(c, s))
+                }).collect();
+                json!({ "suena": d.sonando.as_ref().map(|c| ficha(c, "")), "loca": d.loca.is_some(), "suyos": suyos })
+            };
+            responder(r, 200, json_, e.to_string().into_bytes())
+        }
+        (Method::Post, "/p/pedir") => {
+            let mut t = String::new();
+            let _ = r.as_reader().take(1024).read_to_string(&mut t);
+            let v: Value = serde_json::from_str(&t).unwrap_or_default();
+            let yo: String = v["yo"].as_str().unwrap_or_default().chars().filter(|c| c.is_ascii_alphanumeric()).take(16).collect();
+            let res = {
+                let mut d = app.dj.lock().unwrap();
+                let id = v["id"].as_str().unwrap_or_default();
+                let ruta = d.biblioteca.iter().find(|c| seudonimo(&c.ruta) == id).map(|c| c.ruta.clone());
+                // Con la misma dirección se aceptan varios teléfonos, pero no una lluvia.
+                let de_red = d.extra.pedidos.iter().filter(|p| p.suerte == Suerte::Espera && p.votos[0].starts_with(&format!("{red} "))).count();
+                match ruta {
+                    _ if de_red >= 6 => Err("Ya tienes varios pedidos esperando. Dale chance al DJ.".to_string()),
+                    Some(ruta) => d.pedir(&ruta, v["quien"].as_str().unwrap_or_default(), &format!("{red} {yo}")).map(|_| ()),
+                    None => Err("Esa canción ya no está.".into()),
+                }
+            };
+            match res {
+                Ok(()) => responder(r, 200, json_, b"{}".to_vec()),
+                Err(e) => responder(r, 409, json_, json!({ "error": e }).to_string().into_bytes()),
+            }
+        }
+        _ => responder(r, 404, "text/plain", vec![]),
+    }
+}
+
+/// Deshace el `%20` y compañía de una dirección.
+fn descifrar(s: &str) -> String {
+    let b = s.as_bytes();
+    let (mut v, mut i) = (vec![], 0);
+    while i < b.len() && v.len() < 200 {
+        let hex = |x: u8| (x as char).to_digit(16);
+        match (b[i], b.get(i + 1).copied().and_then(hex), b.get(i + 2).copied().and_then(hex)) {
+            (b'%', Some(x), Some(y)) => {
+                v.push((x * 16 + y) as u8);
+                i += 2;
+            }
+            (b'+', ..) => v.push(b' '),
+            (c, ..) => v.push(c),
+        }
+        i += 1;
+    }
+    String::from_utf8_lossy(&v).into_owned()
 }

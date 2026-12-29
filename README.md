@@ -58,6 +58,15 @@ así que la verificación en dos pasos de la cuenta sigue siendo indispensable.
 - **La noche en una línea**: cada canción es un bloque con su carátula y la hora a la que entra; más alto, más movida.
   Se arrastra una canción al puesto que uno quiera; lo demás lo escoge Rumbix. Un clic en un bloque deja ponerlo ya o quitarlo.
 - **Onda a color**: separa los bajos, las voces y los brillos de cada canción, 200 veces por segundo.
+- **Pedidos**: los invitados escanean un código, buscan en tu música y piden. Tú aceptas, también desde tu teléfono,
+  y Rumbix la mete donde mejor pegue. Ellos solo ven títulos y artistas: no controlan nada ni ven tus archivos.
+- **Modo comida**: música suave y más bajita. Al salir, el volumen y la energía suben de a poquitos.
+- **Tipos de fiesta**: guarda cada una con su música, su hora loca y qué tan movida arranca.
+- **Grabar la noche** en mp3, con la lista de canciones y la hora de cada una.
+- **Sin silencios**: si se pierden los parlantes, los vuelve a buscar y sigue donde iba. Avisa qué archivos están dañados
+  o incompletos y no los propone. Mientras suena, el computador no se duerme.
+- **Volumen parejo**: mide cada canción con la norma EBU R128.
+- **Audífonos**: con una segunda tarjeta de sonido, escucha la que sigue sin que suene en la fiesta.
 - **La que suena** (tecla S) lleva la lista hasta la canción que está sonando.
 - **Prendió** (tecla P) y **Enfrió** (tecla E): dile a la app cómo respondió la gente a lo que suena.
   Lo recuerda de una fiesta a otra. Toca de nuevo el mismo botón para quitar el voto.
@@ -112,3 +121,5 @@ si no, hace un cruce corto de hasta 4 segundos.
 ## Marca
 
 Logo, colores, letra y reglas de uso: [`marca/`](marca/README.md).
+
+Las grabaciones usan el codificador LAME (LGPL), por medio de `mp3lame-encoder`.

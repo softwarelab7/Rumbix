@@ -6,12 +6,17 @@ use std::sync::{Arc, Mutex};
 
 use chrono::Local;
 mod control;
+mod vela;
 
 use rumbix::analisis::Cancion;
 use rumbix::audio::EXTENSIONES;
 use rumbix::dj::{self, Dj};
+use rumbix::audio::Pista;
+use rumbix::fiesta::Suerte;
 use rumbix::genero;
+use rumbix::grabar::{Grabacion, Trozo};
 use rumbix::motor::{self, Motor};
+use rumbix::salida::{self, Salida};
 use rumbix::sugerir::{self, Rumbo};
 use serde_json::{Value, json};
 use tauri::{DragDropEvent, State, WindowEvent};
@@ -35,6 +40,9 @@ fn base64(v: &[u8]) -> String {
 pub struct App {
     dj: Arc<Mutex<Dj>>,
     motor: Arc<Mutex<Motor>>,
+    /// `None` cuando se prueba sin sonido.
+    salida: Option<Arc<Salida>>,
+    grabacion: Arc<Mutex<Option<Grabacion>>>,
     /// Se abrió desde el paquete de Fedora. Se mira al arrancar: después de actualizar ya no se sabe.
     instalado: bool,
 }
@@ -45,7 +53,7 @@ fn ficha(c: &Cancion, d: &Dj) -> Value {
         "ruta": c.ruta, "titulo": c.titulo, "artista": c.artista, "duracion": c.duracion,
         "bpm": c.a.bpm, "camelot": c.a.tonalidad.camelot(), "tono": c.a.tonalidad.nombre(),
         "num": c.a.tonalidad.numero(), "menor": c.a.tonalidad.menor,
-        "genero": genero::de(c, &d.ajustes.generos), "energia": c.a.energia, "prende": v.prende, "enfria": v.enfria,
+        "falla": c.falla, "genero": genero::de(c, &d.ajustes.generos), "energia": c.a.energia, "prende": v.prende, "enfria": v.enfria,
     })
 }
 
@@ -97,6 +105,14 @@ fn estado_de(app: &App) -> Value {
         "viene": viene,
         "fila": d.fila,
         "antes": d.sonaron_antes(3),
+        "pedidos": d.extra.pedidos.iter().filter(|p| p.suerte == Suerte::Espera).map(|p| json!({
+            "id": p.id, "ruta": p.ruta, "quien": p.quien, "votos": p.votos.len(),
+        })).collect::<Vec<_>>(),
+        "perfiles": a.perfiles.iter().map(|p| &p.nombre).collect::<Vec<_>>(),
+        "perfil": a.perfil,
+        "musica": a.musica,
+        "malas": d.extra.malas.iter().map(|(r, e)| json!([r.rsplit('/').next(), e])).collect::<Vec<_>>(),
+        "audifonos": a.audifonos,
         "voto": d.voto,
         "avisos": d.avisos,
         "progreso": [d.progreso.hechas, d.progreso.total],
@@ -132,6 +148,13 @@ fn estado_de(app: &App) -> Value {
     e["fx"] = json!(m.efectos.ahora());
     e["sinBajos"] = json!(m.efectos.sin_bajos);
     e["cita"] = json!(m.cita.map(|c| json!({ "en": c.en, "pedida": c.pedida, "falta": m.falta_cita() })));
+    drop(m);
+    e["sinParlantes"] = json!(app.salida.as_ref().is_some_and(|s| !s.bien.load(std::sync::atomic::Ordering::Relaxed)));
+    e["previa"] = json!(app.salida.as_ref().and_then(|s| {
+        let p = s.previa.lock().unwrap();
+        p.ruta.as_ref().map(|r| json!([r, p.segundos()]))
+    }));
+    e["graba"] = json!(app.grabacion.lock().unwrap().as_ref().map(|g| g.estado.lock().unwrap().segundos));
     e
 }
 
@@ -201,6 +224,19 @@ fn ordenar(app: &App, que: &str, a: Value) -> Result<(), String> {
             let v = a["rutas"].as_array().ok_or("faltan rutas")?;
             d.poner_fila(v.iter().filter_map(|r| r.as_str().map(str::to_string)).take(40).collect());
         }
+        "pedido_anotar" => {
+            d.pedir(&texto("ruta")?, a["quien"].as_str().unwrap_or_default(), "dj")?;
+        }
+        "pedido_si" => d.aceptar_pedido(numero("id")? as u32),
+        "pedido_no" => d.rechazar_pedido(numero("id")? as u32),
+        "perfil_guardar" => d.guardar_perfil(&texto("nombre")?),
+        "perfil_usar" => d.usar_perfil(&texto("nombre")?),
+        "perfil_borrar" => d.borrar_perfil(&texto("nombre")?),
+        "musica_quitar" => {
+            let r = texto("ruta")?;
+            d.ajustes.musica.retain(|m| *m != r);
+            d.guardar_ajustes = true;
+        }
         "fila_quitar" => d.quitar_de_fila(&texto("ruta")?),
         "saltar" => {
             let k = numero("deck")? as usize;
@@ -263,6 +299,12 @@ fn ordenar(app: &App, que: &str, a: Value) -> Result<(), String> {
             d.ajustes.loca.lista.extend(v);
             d.guardar_ajustes = true;
         }
+        "ajuste" if a["clave"] == "rumbo" => d.cambiar_rumbo(match texto("valor")?.as_str() {
+            "Comida" => Rumbo::Comida,
+            "Calmar" => Rumbo::Calmar,
+            "Subir" => Rumbo::Subir,
+            _ => Rumbo::Mantener,
+        }),
         "ajuste" => {
             let clave = texto("clave")?;
             let s = &mut d.ajustes;
@@ -270,13 +312,6 @@ fn ordenar(app: &App, que: &str, a: Value) -> Result<(), String> {
                 "automatico" => s.automatico = si("valor")?,
                 "mezcla" => s.mezcla = numero("valor")?.clamp(3.0, 20.0) as f32,
                 "volumen" => s.volumen = numero("valor")?.clamp(0.0, 1.0) as f32,
-                "rumbo" => {
-                    s.rumbo = match texto("valor")?.as_str() {
-                        "Calmar" => Rumbo::Calmar,
-                        "Subir" => Rumbo::Subir,
-                        _ => Rumbo::Mantener,
-                    }
-                }
                 "programada" => s.loca.programada = si("valor")?,
                 "hora" => s.loca.hora = numero("valor")?.clamp(0.0, 23.0) as u32,
                 "minuto" => s.loca.minuto = numero("valor")?.clamp(0.0, 59.0) as u32,
@@ -284,6 +319,7 @@ fn ordenar(app: &App, que: &str, a: Value) -> Result<(), String> {
                     let n = numero("valor")?;
                     s.loca.dura_min = if n < 1.0 { 0 } else { n.clamp(5.0, 240.0) as u32 };
                 }
+                "audifonos" => s.audifonos = a["valor"].as_str().map(str::to_string),
                 "anima" => s.loca.anima = si("valor")?,
                 "corte" => s.loca.corte = numero("valor")?.clamp(0.0, 300.0) as u32,
                 otra => return Err(format!("ajuste desconocido: {otra}")),
@@ -327,6 +363,110 @@ async fn agregar_voz(app: State<'_, App>) -> Result<(), String> {
     }
     d.guardar_ajustes = true;
     Ok(())
+}
+
+/// Escoge una carpeta: hoy la música sale solo de las que se escojan aquí.
+#[tauri::command]
+async fn musica_de(app: State<'_, App>) -> Result<(), String> {
+    if let Some(f) = rfd::AsyncFileDialog::new().set_title("¿De qué carpeta sale la música hoy?").pick_folder().await {
+        let p = f.path().canonicalize().unwrap_or(f.path().to_path_buf());
+        let r = p.to_string_lossy().into_owned();
+        {
+            let mut d = app.dj.lock().unwrap();
+            if !d.ajustes.musica.contains(&r) {
+                d.ajustes.musica.push(r);
+            }
+            d.guardar_ajustes = true;
+        }
+        dj::agregar(app.dj.clone(), vec![p]);
+    }
+    Ok(())
+}
+
+/// Empieza o termina de grabar la noche. Devuelve dónde quedó el archivo al terminar.
+#[tauri::command(async)]
+fn grabar(app: State<App>) -> Result<Option<String>, String> {
+    let suena = app.dj.lock().unwrap().sonando.as_ref().map(|c| nombre_de(c));
+    // Se quita primero del motor, para que nada siga escribiendo.
+    let mut g = app.grabacion.lock().unwrap();
+    if let Some(vieja) = g.take() {
+        app.motor.lock().unwrap().grabadora = None;
+        let estado = vieja.estado.clone();
+        drop(vieja);
+        // Se espera a que el archivo quede cerrado.
+        for _ in 0..100 {
+            if estado.lock().unwrap().lista {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        let e = estado.lock().unwrap();
+        return match &e.error {
+            Some(x) => Err(x.clone()),
+            None => Ok(Some(e.archivo.to_string_lossy().into_owned())),
+        };
+    }
+    let nueva = Grabacion::empezar()?;
+    if let Some(c) = suena {
+        let _ = nueva.tubo.try_send(Trozo::Entra(c));
+    }
+    app.motor.lock().unwrap().grabadora = Some(nueva.tubo.clone());
+    *g = Some(nueva);
+    Ok(None)
+}
+
+/// Al salir de la app, el archivo queda completo.
+fn cerrar_grabacion(app: &App) {
+    app.motor.lock().unwrap().grabadora = None;
+    let Some(g) = app.grabacion.lock().unwrap().take() else { return };
+    let e = g.estado.clone();
+    drop(g);
+    for _ in 0..60 {
+        if e.lock().unwrap().lista {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
+fn nombre_de(c: &Cancion) -> String {
+    if c.artista.is_empty() { c.titulo.clone() } else { format!("{} — {}", c.titulo, c.artista) }
+}
+
+/// Las tarjetas donde se pueden conectar unos audífonos aparte de los parlantes.
+#[tauri::command(async)]
+fn salidas() -> Vec<(String, String)> {
+    salida::salidas()
+}
+
+/// Escucha una canción solo en los audífonos. Sin ruta, se calla.
+#[tauri::command(async)]
+fn previa(app: State<App>, ruta: Option<String>, salto: Option<f64>) -> Result<(), String> {
+    let Some(s) = &app.salida else { return Ok(()) };
+    if let Some(x) = salto {
+        s.previa.lock().unwrap().saltar(x);
+        return Ok(());
+    }
+    let Some(ruta) = ruta else {
+        s.previa.lock().unwrap().quitar();
+        return Ok(());
+    };
+    let (c, id) = {
+        let d = app.dj.lock().unwrap();
+        (d.buscar(&ruta).cloned().ok_or("esa canción ya no está")?, d.ajustes.audifonos.clone())
+    };
+    *s.audifonos.lock().unwrap() = Some(id.ok_or("primero escoge dónde están los audífonos")?);
+    let p = std::panic::catch_unwind(|| Pista::cargar(Path::new(&ruta))).unwrap_or(Err("está dañada".into()))?;
+    s.previa.lock().unwrap().poner(ruta, Arc::new(p), c.a.ganancia, c.a.inicio as f64);
+    Ok(())
+}
+
+#[tauri::command]
+fn invitados(app: State<App>, poner: Option<bool>) -> Result<Value, String> {
+    if let Some(si) = poner {
+        control::poner_pedidos(&app, si)?;
+    }
+    Ok(control::datos_pedidos(&app))
 }
 
 #[tauri::command]
@@ -400,6 +540,7 @@ async fn actualizar() -> Result<(), String> {
 #[tauri::command]
 fn reabrir(app: State<App>, ventana: tauri::AppHandle) -> Result<(), String> {
     app.motor.lock().unwrap().pausado = true;
+    cerrar_grabacion(&app);
     dj::guardar(&app.dj);
     std::process::Command::new("sh")
         .args(["-c", "sleep 0.7; exec \"$0\"", PROGRAMA])
@@ -409,20 +550,53 @@ fn reabrir(app: State<App>, ventana: tauri::AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// Lo que se hace al lado de la música: que el computador no se duerma y anotar lo que se graba.
+fn acompanar(app: App) {
+    std::thread::spawn(move || {
+        let mut vela = vela::Vela::default();
+        let mut anotada: Option<String> = None;
+        let mut callada = 0u32;
+        loop {
+            let c = app.dj.lock().unwrap().sonando.clone();
+            let suena = { let m = app.motor.lock().unwrap(); m.suena() && !m.pausado };
+            // Una pausa corta no cuenta: se deja dormir a los cinco minutos de silencio.
+            callada = if suena { 0 } else { callada.saturating_add(1) };
+            vela.poner(c.is_some() && callada < 600);
+
+            let ruta = c.as_ref().map(|c| c.ruta.clone());
+            // Nunca se pide el candado del DJ con este en la mano: se trabarían entre los dos.
+            let mut falla = None;
+            let mut g = app.grabacion.lock().unwrap();
+            if let Some(x) = g.as_ref() {
+                if ruta != anotada
+                    && let (Some(c), Some(_)) = (&c, &anotada)
+                {
+                    let _ = x.tubo.try_send(Trozo::Entra(nombre_de(c)));
+                }
+                // El disco se llenó o algo falló: se avisa y se deja de grabar. La fiesta sigue.
+                let error = x.estado.lock().unwrap().error.clone();
+                if let Some(e) = error {
+                    *g = None;
+                    falla = Some(e);
+                }
+            }
+            drop(g);
+            if let Some(e) = falla {
+                app.motor.lock().unwrap().grabadora = None;
+                app.dj.lock().unwrap().avisos.push(e);
+            }
+            anotada = ruta;
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        }
+    });
+}
+
 fn main() {
     let instalado = std::env::current_exe().is_ok_and(|p| p == std::path::Path::new(PROGRAMA));
     let dj = Arc::new(Mutex::new(Dj::abrir()));
-    let (motor, _stream) = if std::env::var_os("RUMBIX_SIN_AUDIO").is_some() {
-        (motor::salida_simulada(), None)
-    } else {
-        match motor::abrir_salida() {
-            Ok((m, s)) => (m, Some(s)),
-            Err(e) => {
-                dj.lock().unwrap().avisos.push(format!("Sin sonido: {e} Conéctalos y vuelve a abrir."));
-                (Arc::new(Mutex::new(Motor::nuevo(44100))), None)
-            }
-        }
-    };
+    let simulada = std::env::var_os("RUMBIX_SIN_AUDIO").is_some();
+    let motor = if simulada { motor::salida_simulada() } else { Arc::new(Mutex::new(Motor::nuevo(44100))) };
+    let salida = (!simulada).then(|| Arc::new(salida::abrir(motor.clone())));
     dj::correr(dj.clone(), motor.clone());
     let mut rutas = dj.lock().unwrap().por_actualizar();
     rutas.extend(std::env::args().skip(1).map(PathBuf::from));
@@ -433,8 +607,9 @@ fn main() {
     dj::vigilar(dj.clone());
     dj::completar_generos(dj.clone());
 
-    let app = App { dj: dj.clone(), motor, instalado };
-    if dj.lock().unwrap().ajustes.control
+    let app = App { dj: dj.clone(), motor, salida, grabacion: Default::default(), instalado };
+    acompanar(app.clone());
+    if { let a = &dj.lock().unwrap().ajustes; a.control || a.pedidos }
         && let Err(e) = control::arrancar(&app)
     {
         dj.lock().unwrap().avisos.push(e);
@@ -442,9 +617,10 @@ fn main() {
 
     let soltar = dj.clone();
     let al_salir = dj.clone();
+    let al_salir_app = app.clone();
     tauri::Builder::default()
         .manage(app)
-        .invoke_handler(tauri::generate_handler![biblioteca, estado, onda, orden, agregar, carpeta_loca, caratula, agregar_voz, telefono, version_nueva, actualizar, reabrir])
+        .invoke_handler(tauri::generate_handler![biblioteca, estado, onda, orden, agregar, carpeta_loca, caratula, agregar_voz, telefono, invitados, musica_de, grabar, salidas, previa, version_nueva, actualizar, reabrir])
         .on_window_event(move |_, e| {
             if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = e {
                 dj::agregar(soltar.clone(), paths.clone());
@@ -454,6 +630,7 @@ fn main() {
         .expect("no se pudo abrir la ventana")
         .run(move |_, e| {
             if let tauri::RunEvent::Exit = e {
+                cerrar_grabacion(&al_salir_app);
                 dj::guardar(&al_salir);
             }
         });

@@ -35,15 +35,16 @@ if (!window.__TAURI__) window.DEMO = (() => {
     return { ruta: c.ruta, hz, bajos, voces, brillos, golpes: Array.from({ length: Math.floor(c.duracion / g) }, (_, k) => k * g), frases, mini, duracion: c.duracion };
   })();
   const A = { automatico: true, mezcla: 10, volumen: .9, rumbo: 'Mantener', anima: true, programada: false, hora: 0, minuto: 0, dura: 60, corte: 90, lista: ['demo8', 'demo9', 'demo11'] };
-  const E = { rev: 1, sonando: 'demo0', siguiente: null, yaSonaron: ['demo0'], voto: null, avisos: ['Demostración sin sonido, con canciones inventadas'], progreso: [0, 0], loca: null,
+  const E = { rev: 1, sonando: 'demo0', siguiente: null, yaSonaron: ['demo0'], voto: null, avisos: [], progreso: [0, 0], loca: null,
     decks: [{ ruta: 'demo0', seg: 61.3, vel: 1, sonando: true }, { ruta: null, seg: 0, vel: 1, sonando: false }], activo: 0, cruce: 0, mezclando: false, pausado: false, nivel: .5, cita: null, mezclarYa: false };
-  let fx = null; E.voces = ['Saludo de la tía'];
-  let mano = false, t0 = 0, mz = null;
+  Object.assign(E, { pedidos: [{ id: 1, ruta: 'demo4', quien: 'Marta', votos: 3 }, { id: 2, ruta: 'demo11', quien: '', votos: 1 }], perfiles: ['Matrimonio', 'Rumba con amigos'], perfil: '', musica: [], malas: [], audifonos: null, previa: null, graba: null });
+  let nPed = 2, fx = null; E.voces = ['Saludo de la tía'];
+  let graba0 = 0, mano = false, t0 = 0, mz = null;
   const puntuar = (a, c) => {
     const v = [.5, 1, 2].map(m => a.bpm * m / c.bpm).sort((x, y) => Math.abs(Math.log(x)) - Math.abs(Math.log(y)))[0], d = Math.abs(v - 1);
     const k = Math.min((a.num - c.num + 12) % 12, (c.num - a.num + 12) % 12), igual = a.menor === c.menor, dif = c.energia - a.energia;
     const tono = k === 0 ? (igual ? 1 : .9) : k === 1 ? (igual ? .85 : .6) : k === 2 && igual ? .45 : .1;
-    const meta = { Calmar: -1, Mantener: 0, Subir: 1 }[A.rumbo], voto = (c.prende - c.enfria) / (c.prende + c.enfria + 2);
+    const meta = { Comida: -2, Calmar: -1, Mantener: 0, Subir: 1 }[A.rumbo], voto = (c.prende - c.enfria) / (c.prende + c.enfria + 2);
     const ene = E.loca != null ? (c.energia - 1) / 9 * 2 : 1 - Math.min(1, Math.abs(dif - meta) / 4);
     return { ruta: c.ruta, v, puntos: Math.max(0, Math.min(100, 50 * (1 - Math.min(1, Math.max(0, d - .01) / .09)) + 30 * tono + 20 * ene + 30 * voto)),
       motivo: [voto > 0 ? 'prende la pista' : voto < 0 ? 'ha enfriado la pista' : '', d < .01 ? 'mismo ritmo' : d <= .03 ? 'ritmo muy cercano' : d <= .06 ? 'ritmo ajustable' : 'ritmo distinto',
@@ -93,6 +94,9 @@ if (!window.__TAURI__) window.DEMO = (() => {
       votar: () => { const c = de(a.ruta), pre = E.voto?.[0] === a.ruta ? E.voto[1] : null;
         if (pre === true) c.prende--; if (pre === false) c.enfria--; E.voto = null;
         if (pre !== a.prendio) { a.prendio ? c.prende++ : c.enfria++; E.voto = [a.ruta, a.prendio]; } E.rev++; },
+      pedido_si: () => { const p = E.pedidos.find(p => p.id === a.id); E.pedidos = E.pedidos.filter(x => x !== p); const v = E.viene.filter(r => r !== p.ruta).slice(0, 5), k = Math.min(2, v.length); E.siguiente = null; mano = false; E.fila = [...v.slice(0, k), p.ruta, ...v.slice(k).filter(r => E.fila.includes(r))]; },
+      pedido_no: () => E.pedidos = E.pedidos.filter(p => p.id !== a.id), pedido_anotar: () => E.pedidos.push({ id: ++nPed, ruta: a.ruta, quien: '', votos: 1 }),
+      perfil_usar: () => { E.perfil = a.nombre; A.rumbo = a.nombre === 'Matrimonio' ? 'Comida' : 'Subir'; }, perfil_guardar: () => { if (!E.perfiles.includes(a.nombre)) E.perfiles.push(a.nombre); E.perfil = a.nombre; }, perfil_borrar: () => E.perfiles = E.perfiles.filter(p => p !== a.nombre), musica_quitar: () => E.musica = E.musica.filter(m => m !== a.ruta),
       fila: () => { E.siguiente = null; mano = false; E.fila = a.rutas.filter(r => r !== E.sonando); },
       fila_quitar: () => { if (!E.fila.includes(a.ruta) && !(mano && E.siguiente === a.ruta)) (E.salto ??= []).push(a.ruta); E.fila = E.fila.filter(r => r !== a.ruta); if (E.siguiente === a.ruta) { E.siguiente = null; mano = false; } },
       elegir: () => { E.siguiente = a.ruta; mano = true; if (a.ya) E.mezclarYa = true; },
@@ -123,10 +127,13 @@ if (!window.__TAURI__) window.DEMO = (() => {
       const b = new TextEncoder().encode(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="hsl(${h},55%,32%)"/>${f}</svg>`); b.tipo = 'image/svg+xml'; return b;
     }
     if (cmd === 'agregar_voz') { E.voces.push('Mi voz ' + (E.voces.length + 1)); return; }
-    if (cmd === 'telefono') { if (x.poner != null) E.tel = x.poner; if (!E.tel) return { prendido: false }; const l = 25, z = (i, j, a, b) => Math.max(Math.abs(i - a), Math.abs(j - b)); return { prendido: true, red: true, url: 'En la app verás aquí la dirección', lado: l, puntos: Array.from({ length: l * l }, (_, q) => { const i = Math.floor(q / l), j = q % l, d = Math.min(z(i, j, 3, 3), z(i, j, 3, l - 4), z(i, j, l - 4, 3)); return d < 5 ? +(d < 2 || d === 3) : (i * 7 + j * 13 + i * j) % 3 ? 0 : 1; }).join('') }; }
+    if (cmd === 'grabar') { if (E.graba == null) { graba0 = performance.now(); E.graba = 0; return null; } E.graba = null; return 'tu carpeta de Música (en la app; aquí es una demostración)'; }
+    if (cmd === 'salidas') return []; if (cmd === 'previa') return; if (cmd === 'musica_de') { E.musica = ['/Música/Fiesta']; return; }
+    if (cmd === 'telefono' || cmd === 'invitados') { if (x.poner != null) E[cmd] = x.poner; if (!E[cmd]) return { prendido: false }; const l = 25, z = (i, j, a, b) => Math.max(Math.abs(i - a), Math.abs(j - b)); return { prendido: true, red: true, url: 'En la app verás aquí la dirección', lado: l, puntos: Array.from({ length: l * l }, (_, q) => { const i = Math.floor(q / l), j = q % l, d = Math.min(z(i, j, 3, 3), z(i, j, 3, l - 4), z(i, j, l - 4, 3)); return d < 5 ? +(d < 2 || d === 3) : (i * 7 + j * 13 + i * j) % 3 ? 0 : 1; }).join('') }; }
     if (cmd === 'version_nueva') return null;
     if (cmd === 'carpeta_loca') { A.carpeta = 'Hora Loca'; ['demo13', 'demo4'].forEach(r => A.lista.includes(r) || A.lista.push(r)); return; }
     if (cmd === 'agregar') { E.avisos = ['Esto es una demostración: en la app aquí eliges tu música.']; return; }
+    if (E.graba != null) E.graba = (performance.now() - graba0) / 1000;
     paso(); if (fx && performance.now() - fx.t > fx.n) fx = null; E.fx = fx && [fx.k, (performance.now() - fx.t) / fx.n];
     E.antes = E.antes ?? ['demo3', 'demo12', 'demo14']; E.fila = E.fila ?? []; E.manual = mano; E.quedanLoca = E.loca != null ? A.lista.length : null;
     { const f = [E.siguiente, ...(E.loca != null ? A.lista.filter(r => !E.yaSonaron.includes(r)) : []), ...E.fila].filter(Boolean), v = [...new Set(f)].filter(r => r !== E.sonando && de(r)); let u = v.at(-1); while (v.length < 8) { const o = bib.filter(c => c.ruta !== E.sonando && !v.includes(c.ruta) && !E.yaSonaron.includes(c.ruta) && !E.antes.includes(c.ruta) && !E.salto?.includes(c.ruta) && !A.lista.includes(c.ruta)).map(c => puntuar(de(u ?? E.sonando), c)).sort((a, b) => b.puntos - a.puntos)[0]; if (!o) break; v.push(u = o.ruta); } E.viene = v; }

@@ -28,6 +28,7 @@ input[type=range]{width:100%;height:44px;background:none;accent-color:var(--a)}i
 <label style="display:block;margin-top:12px">Volumen<input type="range" id="vol" min="0" max="1" step=".01"></label>
 <button id="loca" style="width:100%"></button>
 <section id="vivo" hidden><h2>Hora loca <b></b></h2><div id="pads"></div></section>
+<section id="peds" hidden><h2>Pedidos <b></b></h2><div></div></section>
 <h2>Qué sigue</h2><div id="sigue"></div>
 <h2>Tu música</h2><input type="search" id="busca" placeholder="Buscar canción, artista o género"><div id="lista" style="margin-top:8px"></div>
 <p id="mal" hidden>Sin conexión con Rumbix. Revisa que el computador esté prendido y en la misma red.</p>
@@ -49,15 +50,17 @@ function pinta(){if(!E)return;const c=por.get(E.sonando),d=E.decks[E.activo],on=
  $('#play').textContent=!E.sonando?'Empezar':E.pausado?'Seguir':'Pausar';$('#mezclar').textContent=E.mezclando?'Mezclando…':E.cita?.pedida?`Entra en ${Math.ceil(E.cita.falta??0)} s`:'Mezclar ya';$('#mezclar').disabled=!E.sonando||E.mezclando;
  $('#prendio').disabled=$('#enfrio').disabled=!c;$('#prendio').classList.toggle('seguro',!!c&&E.voto?.[0]===c.ruta&&E.voto[1]);$('#enfrio').classList.toggle('seguro',!!c&&E.voto?.[0]===c.ruta&&!E.voto[1]);
  if(Date.now()-moviendo>800)$('#vol').value=E.ajustes.volumen;
- const s=seg.b==='loca';$('#loca').textContent=s?'¿Seguro? Toca otra vez':on?'Terminar la hora loca':'Arrancar la hora loca';$('#loca').classList.toggle('seguro',s);$('#loca').disabled=!can.length;
+ peds();const s=seg.b==='loca';$('#loca').textContent=s?'¿Seguro? Toca otra vez':on?'Terminar la hora loca':'Arrancar la hora loca';$('#loca').classList.toggle('seguro',s);$('#loca').disabled=!can.length;
  $('#vivo').hidden=!on;if(on)$('#vivo b').textContent=reloj(E.loca);
  pon($('#pads'),FX.map(([k,n],i)=>`<button data-k="${k}" class="${i<5?'fx':''} ${(k==='bajos'?E.sinBajos:E.fx?.[0]===k)?'si':''}">${n}</button>`).join('')+(E.voces||[]).map((n,i)=>`<button data-voz="${i}">${esc(n)}</button>`).join(''));
  const v=[...new Set([E.siguiente,...(on&&E.cola?.length?E.cola:E.sugerencias.map(x=>x.ruta))].filter(Boolean))].slice(0,5).map(r=>por.get(r)).filter(Boolean);
  pon($('#sigue'),v.map(c=>fila(c,c.ruta===E.siguiente?'va':'')).join('')||'<p style="color:var(--tenue)">Cuando algo esté sonando, aquí ves qué sigue.</p>')}
+function peds(){const P=[...(E.pedidos||[])].sort((a,b)=>b.votos-a.votos);$('#peds').hidden=!P.length;$('#peds b').textContent=P.length;pon($('#peds div'),P.map(p=>{const c=por.get(p.ruta);return c?`<div class="can">${cara(c)}<span><strong>${esc(c.titulo)}</strong><small>${esc([p.quien&&'la pide '+p.quien,p.votos>1&&'la quieren '+p.votos].filter(Boolean).join(' · ')||c.artista)}</small></span><button data-si="${p.id}" class="seguro">Poner</button><button data-no="${p.id}" aria-label="No">✕</button></div>`:''}).join(''))}
 const fila=(c,k)=>`<button class="can ${k}" data-r="${esc(c.ruta)}">${cara(c)}<span><strong>${esc(c.titulo)}</strong><small>${k==='va'?'Sigue esta · ':''}${esc([c.artista,c.genero].filter(Boolean).join(' · '))}</small></span><b>${Math.round(c.bpm)}</b></button>`;
 function buscar(){const b=llano($('#busca').value.trim());pon($('#lista'),b?can.filter(c=>llano(`${c.titulo} ${c.artista} ${c.genero}`).includes(b)).slice(0,30).map(c=>fila(c,'')).join('')||'<p>No encontré esa canción.</p>':'<p style="color:var(--tenue)">Escribe para encontrarla. La que toques queda de siguiente.</p>')}
 $('#busca').oninput=buscar;$('#play').onclick=()=>orden('alternar');$('#mezclar').onclick=()=>orden('mezclar');
 $('#prendio').onclick=()=>orden('votar',{ruta:E.sonando,prendio:true});$('#enfrio').onclick=()=>orden('votar',{ruta:E.sonando,prendio:false});
+$('#peds').onclick=e=>{const b=e.target.closest('button');if(b)orden(b.dataset.si?'pedido_si':'pedido_no',{id:+(b.dataset.si||b.dataset.no)})};
 let env=0;$('#vol').oninput=e=>{moviendo=Date.now();clearTimeout(env);const v=+e.target.value;env=setTimeout(()=>orden('ajuste',{clave:'volumen',valor:v}),60)};
 $('#loca').onclick=e=>seguro(e.currentTarget,()=>orden(E.loca!=null?'loca_fin':'loca_ya'));
 $('#pads').onclick=e=>{const b=e.target.closest('button');if(b)b.dataset.voz?orden('voz',{cual:+b.dataset.voz}):orden('efecto',{nombre:b.dataset.k})};

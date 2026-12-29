@@ -1,13 +1,12 @@
 //! Motor de sonido: dos decks, transición con golpes cuadrados y cambio de bajos.
 
+use std::sync::mpsc::SyncSender;
 use std::sync::{Arc, Mutex};
-
-use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use cpal::{FromSample, SampleFormat, SizedSample};
 
 use crate::analisis::Cancion;
 use crate::audio::Pista;
 use crate::efectos::{Efecto, Efectos};
+use crate::grabar::Trozo;
 use crate::sugerir::{AJUSTE_MAX, velocidad};
 
 /// Duración de la transición cuando los ritmos no se pueden cuadrar.
@@ -87,6 +86,10 @@ pub struct Motor {
     pub activo: usize,
     pub pausado: bool,
     pub volumen: f32,
+    /// Lo que baja el modo comida. Se mueve despacio.
+    pub fondo: f32,
+    /// A dónde va una copia de lo que sale, si se está grabando.
+    pub grabadora: Option<SyncSender<Trozo>>,
     /// Nivel de salida para el medidor.
     pub nivel: f32,
     transicion: Option<Transicion>,
@@ -111,6 +114,8 @@ impl Motor {
             activo: 0,
             pausado: false,
             volumen: 0.9,
+            fondo: 1.0,
+            grabadora: None,
             nivel: 0.0,
             transicion: None,
             cita: None,
@@ -122,6 +127,22 @@ impl Motor {
             anima_hace: 0.0,
             rate: rate as f64,
         }
+    }
+
+    /// Cambiaron los parlantes y piden otra frecuencia. La música sigue donde iba.
+    pub fn cambiar_rate(&mut self, rate: u32) {
+        let nueva = rate as f64;
+        if nueva == self.rate {
+            return;
+        }
+        if let Some(t) = &mut self.transicion {
+            t.dura *= nueva / self.rate;
+            t.va *= nueva / self.rate;
+        }
+        let bajos = self.efectos.sin_bajos;
+        self.efectos = Efectos::nuevo(nueva);
+        self.efectos.sin_bajos = bajos;
+        self.rate = nueva;
     }
 
     pub fn en_transicion(&self) -> bool {
@@ -384,11 +405,15 @@ impl Motor {
             }
             let suma = self.efectos.pasar(suma);
             for c in 0..2 {
-                cuadro[c] = limitar(suma[c] * self.volumen);
+                cuadro[c] = limitar(suma[c] * self.volumen * self.fondo);
                 pico = pico.max(cuadro[c].abs());
             }
         }
         self.nivel = pico.max(self.nivel * 0.9);
+        // Si el disco no da abasto se pierde ese pedazo de la grabación, nunca el sonido de la fiesta.
+        if let Some(g) = &self.grabadora {
+            let _ = g.try_send(Trozo::Sonido(self.rate as u32, salida.to_vec()));
+        }
     }
 }
 
@@ -440,56 +465,6 @@ fn desfase(de: &Deck, a: &Deck) -> Option<f64> {
     let e = alli - sig;
     // Más lejos que eso es otro golpe (una va al doble de la otra), no un error.
     (e.abs() < per * 0.25).then_some(e)
-}
-
-/// Abre los parlantes y los conecta al motor. El Stream debe seguir vivo mientras haya música.
-pub fn abrir_salida() -> Result<(Arc<Mutex<Motor>>, cpal::Stream), String> {
-    let dev = cpal::default_host()
-        .default_output_device()
-        .ok_or("No encontré parlantes ni audífonos conectados.")?;
-    let conf = dev.default_output_config().map_err(|e| e.to_string())?;
-    let motor = Arc::new(Mutex::new(Motor::nuevo(conf.sample_rate())));
-    let m = motor.clone();
-    let f = conf.sample_format();
-    let c: cpal::StreamConfig = conf.into();
-    let stream = match f {
-        SampleFormat::F32 => conectar::<f32>(&dev, c, m),
-        SampleFormat::I16 => conectar::<i16>(&dev, c, m),
-        SampleFormat::U16 => conectar::<u16>(&dev, c, m),
-        SampleFormat::I32 => conectar::<i32>(&dev, c, m),
-        SampleFormat::U8 => conectar::<u8>(&dev, c, m),
-        otro => Err(format!("La salida de audio usa un formato no soportado: {otro}")),
-    }?;
-    stream.play().map_err(|e| e.to_string())?;
-    Ok((motor, stream))
-}
-
-fn conectar<T: SizedSample + FromSample<f32>>(
-    dev: &cpal::Device,
-    conf: cpal::StreamConfig,
-    motor: Arc<Mutex<Motor>>,
-) -> Result<cpal::Stream, String> {
-    let canales = conf.channels as usize;
-    let mut buf: Vec<[f32; 2]> = Vec::new();
-    dev.build_output_stream(
-        conf,
-        move |datos: &mut [T], _: &cpal::OutputCallbackInfo| {
-            buf.resize(datos.len() / canales, [0.0; 2]);
-            motor.lock().unwrap().generar(&mut buf);
-            for (cuadro, x) in datos.chunks_mut(canales).zip(&buf) {
-                for (i, s) in cuadro.iter_mut().enumerate() {
-                    *s = T::from_sample(match (canales, i) {
-                        (1, _) => (x[0] + x[1]) * 0.5,
-                        (_, 0 | 1) => x[i],
-                        _ => 0.0,
-                    });
-                }
-            }
-        },
-        |e| eprintln!("Audio: {e}"),
-        None,
-    )
-    .map_err(|e| e.to_string())
 }
 
 /// Para probar en un equipo sin sonido: el motor corre a velocidad real y se descarta el audio.

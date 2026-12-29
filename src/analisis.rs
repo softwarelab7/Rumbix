@@ -16,7 +16,7 @@ pub const BPM_MAX: f32 = 180.0;
 const PASO_GOLPES: f32 = 10.0;
 
 /// Sube cuando el análisis cambia, para repetirlo en bibliotecas guardadas con una versión vieja.
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 
 const RATE_OBJETIVO: u32 = 11_025;
 const N_GOLPE: usize = 1024;
@@ -89,6 +89,9 @@ pub struct Cancion {
     /// Género escrito en el archivo. `None`: todavía no se ha mirado.
     #[serde(default)]
     pub genero: Option<String>,
+    /// Qué tiene malo el archivo: incompleto, con pedazos dañados.
+    #[serde(default)]
+    pub falla: Option<String>,
     pub a: Analisis,
 }
 
@@ -159,7 +162,16 @@ pub fn analizar_archivo(ruta: &Path) -> Result<Cancion, String> {
     // Se pasa a mono y se baja la frecuencia promediando grupos de muestras.
     let mut mono: Vec<f32> = Vec::new();
     let (mut suma, mut cuantas, mut factor, mut rate) = (0.0f32, 0u32, 1u32, 0u32);
+    let mut medidor: Option<(usize, ebur128::EbuR128)> = None;
     let etiquetas = audio::recorrer(ruta, |bloque, canales, r| {
+        let m = medidor.get_or_insert_with(|| {
+            use ebur128::{EbuR128, Mode};
+            let c = canales.clamp(1, 8) as u32;
+            (canales, EbuR128::new(c, r, Mode::I | Mode::SAMPLE_PEAK).unwrap_or_else(|_| EbuR128::new(2, 48000, Mode::I | Mode::SAMPLE_PEAK).unwrap()))
+        });
+        if m.0 == canales && m.1.channels() as usize == canales {
+            let _ = m.1.add_frames_f32(bloque);
+        }
         rate = r;
         factor = (r as f32 / RATE_OBJETIVO as f32).round().max(1.0) as u32;
         for cuadro in bloque.chunks_exact(canales) {
@@ -173,7 +185,10 @@ pub fn analizar_archivo(ruta: &Path) -> Result<Cancion, String> {
         }
     })?;
     let sr = rate as f32 / factor as f32;
-    let a = analizar(&mono, sr)?;
+    let mut a = analizar(&mono, sr)?;
+    if let Some(g) = medidor.and_then(|(_, m)| parejo(&m)) {
+        a.ganancia = g;
+    }
 
     // Sin etiquetas se usa el nombre del archivo, que suele ser "Artista - Título".
     let nombre = ruta.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
@@ -188,8 +203,18 @@ pub fn analizar_archivo(ruta: &Path) -> Result<Cancion, String> {
         artista: no_vacio(etiquetas.artista).unwrap_or(art),
         duracion: mono.len() as f32 / sr,
         genero: Some(etiquetas.genero.unwrap_or_default()),
+        falla: etiquetas.falla,
         a,
     })
+}
+
+/// Cuánto subir o bajar para que todas suenen igual de fuerte al oído (norma EBU R128, -14 LUFS).
+fn parejo(m: &ebur128::EbuR128) -> Option<f32> {
+    let fuerza = m.loudness_global().ok().filter(|x| x.is_finite() && *x > -60.0)?;
+    let pico = (0..m.channels()).filter_map(|c| m.sample_peak(c).ok()).fold(0.0f64, f64::max).max(0.05);
+    let g = 10f64.powf((-14.0 - fuerza) / 20.0);
+    // A una muy bajita no se la sube tanto que los golpes se revienten.
+    Some(g.min(1.35 / pico).clamp(0.25, 4.0) as f32)
 }
 
 pub fn analizar(mono: &[f32], sr: f32) -> Result<Analisis, String> {
@@ -775,6 +800,18 @@ fn correlacion(a: &[f32; 12], b: &[f32; 12]) -> f32 {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn una_bajita_y_una_dura_quedan_iguales() {
+        let mide = |v: f32| {
+            let mut m = ebur128::EbuR128::new(2, 44100, ebur128::Mode::I | ebur128::Mode::SAMPLE_PEAK).unwrap();
+            let x: Vec<f32> = (0..44100 * 8).flat_map(|i| [(i as f32 * 0.09).sin() * v; 2]).collect();
+            m.add_frames_f32(&x).unwrap();
+            parejo(&m).unwrap() * v
+        };
+        let (a, b) = (mide(0.08), mide(0.8));
+        assert!((a / b - 1.0).abs() < 0.03, "{a} y {b}");
+    }
 
     /// Bloques de 32 golpes con instrumentos que entran y salen, después de `antes` golpes de entrada.
     #[test]

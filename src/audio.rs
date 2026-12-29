@@ -17,6 +17,8 @@ pub struct Etiquetas {
     pub titulo: Option<String>,
     pub artista: Option<String>,
     pub genero: Option<String>,
+    /// Qué tiene malo el archivo, si algo.
+    pub falla: Option<String>,
 }
 
 /// Canción completa en memoria, lista para sonar. En i16 para gastar la mitad de RAM.
@@ -113,7 +115,7 @@ pub fn recorrer(
     }
     let mut formato = symphonia::default::get_probe()
         .probe(&pista_hint, mss, FormatOptions::default(), MetadataOptions::default())
-        .map_err(|e| format!("formato no reconocido: {e}"))?;
+        .map_err(|_| "no es una canción, o está muy dañada".to_string())?;
 
     let mut etiquetas = Etiquetas::default();
     if let Some(rev) = formato.metadata().skip_to_latest() {
@@ -133,6 +135,8 @@ pub fn recorrer(
 
     let mut muestras: Vec<f32> = Vec::new();
     let mut hubo_audio = false;
+    let (mut saltos, mut cuadros) = (0u32, 0u64);
+    let promete = track.num_frames;
     let mut formato_fijo: Option<(usize, u32)> = None;
     // Un error de lectura a mitad de archivo se trata como el final: se usa lo que se alcanzó a leer.
     while let Ok(Some(paquete)) = formato.next_packet() {
@@ -149,11 +153,24 @@ pub fn recorrer(
                 buf.copy_to_slice_interleaved(&mut muestras);
                 f(&muestras, actual.0, actual.1);
                 hubo_audio |= !muestras.is_empty();
+                cuadros += (muestras.len() / actual.0) as u64;
             }
-            Err(Error::DecodeError(_) | Error::IoError(_)) => continue,
+            Err(Error::DecodeError(_) | Error::IoError(_)) => {
+                saltos += 1;
+                continue;
+            }
             Err(_) => break,
         }
     }
+    let rate = formato_fijo.map_or(1, |f| f.1).max(1) as u64;
+    let min = |c: u64| format!("{}:{:02}", c / rate / 60, c / rate % 60);
+    etiquetas.falla = match promete {
+        Some(p) if cuadros + 15 * rate < p && (cuadros as f64) < p as f64 * 0.9 => {
+            Some(format!("está incompleta: dura {} de {}", min(cuadros), min(p)))
+        }
+        _ if saltos > 4 => Some(format!("tiene {saltos} pedazos dañados")),
+        _ => None,
+    };
     if hubo_audio { Ok(etiquetas) } else { Err("no se pudo leer el audio".into()) }
 }
 

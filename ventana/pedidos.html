@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1c1436"><title>Pide tu canción</title>
+<style>
+:root{--fondo:#1c1436;--panel:#2d2352;--alto:#45377a;--texto:#fff1db;--tenue:#c3b8e6;--a:#ffb829;--b:#19b8a6;--loca:#ff3f7f;--tinta:#1c1436}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+body{background:var(--fondo);color:var(--texto);font:17px/1.4 -apple-system,system-ui,sans-serif;padding:calc(env(safe-area-inset-top) + 20px) 16px calc(env(safe-area-inset-bottom) + 40px);max-width:520px;margin:auto;touch-action:manipulation}
+h1{font-size:34px;line-height:1.05;letter-spacing:-.02em}h2{font-size:19px;margin:28px 0 8px}p{color:var(--tenue)}
+#ya{display:flex;gap:12px;align-items:center;margin:16px 0;padding:10px;border-radius:12px;background:var(--a);color:var(--tinta)}#ya[hidden]{display:none}#ya small{display:block;font-size:14px}
+input{width:100%;font:inherit;font-size:17px;color:var(--texto);background:var(--panel);border:0;border-radius:12px;padding:0 16px;height:54px}input::placeholder{color:var(--tenue)}#quien{height:48px;margin-top:8px}
+.c{width:54px;height:54px;flex:none;border-radius:8px;background:var(--alto) center/cover}
+.f{display:flex;gap:12px;align-items:center;background:var(--panel);border-radius:12px;padding:8px;margin-top:8px}.f div:nth-child(2){flex:1;min-width:0}.f strong,.f small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.f small{color:var(--tenue);font-size:14px}
+button{font:inherit;font-weight:700;border:0;border-radius:10px;min-height:46px;padding:0 16px;background:var(--loca);color:var(--tinta)}button:active{transform:scale(.97)}button:disabled{background:none;color:var(--tenue);font-weight:500}
+.s{font-weight:700;font-size:15px;white-space:nowrap}.s.viene{color:#3fd6c4}.s.sono{color:var(--a)}.s.no{color:var(--tenue);font-weight:500}
+#aviso{position:fixed;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom) + 16px);max-width:488px;margin:auto;padding:14px 16px;border-radius:12px;background:var(--texto);color:var(--tinta);font-weight:600}[hidden]{display:none!important}:focus-visible{outline:2px solid var(--texto);outline-offset:2px}
+</style></head><body>
+<h1>Pide tu canción</h1><p>El DJ la mete donde mejor pegue.</p>
+<div id="ya" hidden></div>
+<input type="search" id="q" placeholder="Canción o artista" aria-label="Busca una canción o un artista" autocomplete="off" enterkeyhint="search">
+<input id="quien" placeholder="Tu nombre, si quieres" aria-label="Tu nombre" maxlength="24" autocomplete="given-name">
+<div id="lista" aria-live="polite"></div>
+<section id="mios" hidden><h2>Tus pedidos</h2><div></div></section>
+<p id="aviso" role="status" hidden></p>
+<script>
+const $=s=>document.querySelector(s),K=new URLSearchParams(location.search).get('k')||'',esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+let yo='';try{yo=localStorage.yo||'';$('#quien').value=localStorage.quien||''}catch{}if(!yo){yo=Array.from(crypto.getRandomValues(new Uint8Array(6)),x=>x.toString(16).padStart(2,'0')).join('');try{localStorage.yo=yo}catch{}}
+const pide=(u,o={})=>fetch(u,{...o,headers:{'X-Rumbix':K},signal:AbortSignal.timeout(6000)});
+const cara=c=>`<div class="c" style="background-image:url('/p/caratula?k=${K}&id=${c.id}')"></div>`;
+const fila=(c,d)=>`<div class="f">${cara(c)}<div><strong>${esc(c.titulo)}</strong><small>${esc(c.artista)}</small></div>${d}</div>`;
+let t0=0;function aviso(t){clearTimeout(t0);$('#aviso').textContent=t;$('#aviso').hidden=false;t0=setTimeout(()=>$('#aviso').hidden=true,4500)}
+const S={espera:'Esperando',viene:'Ya viene',sono:'Ya sonó',no:'Hoy no alcanzó'};let mios={};
+async function estado(){try{const r=await pide('/p/estado?yo='+yo);if(r.status===403)return location.reload();const e=await r.json();
+ $('#ya').hidden=!e.suena;if(e.suena){const h=`${cara(e.suena)}<div><small>${e.loca?'¡Hora loca! Suena':'Suena'}</small><strong>${esc(e.suena.titulo)}</strong></div>`;if($('#ya')._h!==h)$('#ya').innerHTML=$('#ya')._h=h}
+ const antes=mios;mios=Object.fromEntries(e.suyos.map(c=>[c.id,c.suerte]));for(const c of e.suyos)if(antes[c.id]&&antes[c.id]!==c.suerte){if(c.suerte==='viene')aviso(`¡Aceptada! «${c.titulo}» ya viene.`);if(c.suerte==='sono')aviso(`¡A bailar! Está sonando «${c.titulo}».`)}
+ $('#mios').hidden=!e.suyos.length;const h=e.suyos.map(c=>fila(c,`<span class="s ${c.suerte}">${S[c.suerte]}</span>`)).join('');const m=$('#mios div');if(m._h!==h)m.innerHTML=m._h=h}catch{}}
+let n=0,te=0;async function buscar(){const q=$('#q').value.trim(),y=++n;if(q.length<2){$('#lista').innerHTML='';return}try{const v=await(await pide('/p/buscar?q='+encodeURIComponent(q))).json();if(y!==n)return;
+ $('#lista').innerHTML=v.map(c=>fila(c,c.suerte==='ya'?'<button disabled>Ya sonó</button>':mios[c.id]==='espera'||mios[c.id]==='viene'?`<button disabled>${S[mios[c.id]]}</button>`:`<button data-id="${c.id}">Pedir</button>`)).join('')||'<p style="margin-top:16px">Esa no la tiene el DJ. Prueba con otra.</p>'}catch{aviso('Se perdió la conexión. Revisa que estés en el wifi de la fiesta.')}}
+$('#q').oninput=()=>{clearTimeout(te);te=setTimeout(buscar,220)};
+$('#quien').onchange=e=>{try{localStorage.quien=e.target.value}catch{}};
+$('#lista').onclick=async e=>{const b=e.target.closest('[data-id]');if(!b)return;b.disabled=true;b.textContent='Pidiendo…';try{const r=await pide('/p/pedir',{method:'POST',body:JSON.stringify({id:b.dataset.id,quien:$('#quien').value,yo})});if(r.ok){b.textContent='Pedida';aviso('Listo, ya se la pasamos al DJ.');estado()}else{b.disabled=false;b.textContent='Pedir';aviso((await r.json()).error||'No se pudo pedir.')}}catch{b.disabled=false;b.textContent='Pedir';aviso('Se perdió la conexión. Intenta otra vez.')}};
+estado();setInterval(()=>document.hidden||estado(),4000);addEventListener('visibilitychange',()=>document.hidden||estado());
+</script></body></html>

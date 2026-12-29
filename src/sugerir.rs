@@ -12,6 +12,8 @@ pub enum Rumbo {
     Calmar,
     Mantener,
     Subir,
+    /// La gente está comiendo: música suave que deje conversar.
+    Comida,
     /// Solo lo usa la hora loca: entre más energía, mejor.
     Tope,
 }
@@ -88,9 +90,12 @@ pub fn puntuar(actual: &Cancion, otra: &Cancion, rumbo: Rumbo) -> (f32, String) 
         Rumbo::Mantener => 1.0 - (dif.abs() / 4.0).min(1.0),
         Rumbo::Subir => 1.0 - ((dif - 1.2).abs() / 2.2).min(1.0),
         Rumbo::Tope => (otra.a.energia - 1.0) / 9.0,
+        Rumbo::Comida => (10.0 - otra.a.energia) / 9.0,
     };
     let (pr, pt, pe) = match rumbo {
         Rumbo::Tope => (40.0, 15.0, 45.0),
+        // Aquí nadie baila: importa lo suave, no que cuadre el ritmo.
+        Rumbo::Comida => (15.0, 20.0, 65.0),
         Rumbo::Mantener => (50.0, 30.0, 20.0),
         Rumbo::Calmar | Rumbo::Subir => (42.0, 20.0, 38.0),
     };
@@ -127,16 +132,30 @@ pub fn sugerir<'a>(
     pista: impl Fn(&str) -> Pista,
     cuantas: usize,
 ) -> Vec<Sugerencia> {
-    let mut v: Vec<Sugerencia> = todas
+    let mut v: Vec<(f32, String, &'a Cancion)> = todas
         .filter(|c| c.ruta != actual.ruta && permitida(&c.ruta))
         .map(|c| {
             let (puntos, motivo) = puntuar_con_pista(actual, c, rumbo, pista(&c.ruta));
-            Sugerencia { ruta: c.ruta.clone(), puntos, motivo }
+            (puntos, motivo, c)
         })
         .collect();
-    v.sort_by(|a, b| b.puntos.total_cmp(&a.puntos));
-    v.truncate(cuantas);
-    v
+    v.sort_by(|a, b| b.0.total_cmp(&a.0));
+    // De una canción repetida en varios archivos solo se propone una copia, y nunca la que ya suena.
+    let mut r: Vec<(Sugerencia, &Cancion)> = vec![];
+    for (puntos, motivo, c) in v {
+        if r.len() == cuantas {
+            break;
+        }
+        if !misma(actual, c) && !r.iter().any(|x| misma(x.1, c)) {
+            r.push((Sugerencia { ruta: c.ruta.clone(), puntos, motivo }, c));
+        }
+    }
+    r.into_iter().map(|x| x.0).collect()
+}
+
+/// ¿Son la misma canción en dos archivos?
+pub fn misma(a: &Cancion, b: &Cancion) -> bool {
+    !a.artista.is_empty() && a.titulo.to_lowercase() == b.titulo.to_lowercase() && a.artista.to_lowercase() == b.artista.to_lowercase()
 }
 
 /// Ordena una lista para que cada canción pegue con la siguiente, empezando por la más suave.
@@ -173,6 +192,7 @@ pub mod pruebas {
             artista: String::new(),
             duracion: 60.0,
             genero: Some(String::new()),
+            falla: None,
             a: Analisis {
                 bpm,
                 golpes: (0..200).map(|i| i as f32 * 60.0 / bpm.max(60.0)).filter(|t| *t < 60.0).collect(),

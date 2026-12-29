@@ -30,17 +30,12 @@ fn main() -> eframe::Result {
     }
 
     let dj = Arc::new(Mutex::new(dj::Dj::abrir()));
-    let (motor, _stream) = if std::env::var_os("RUMBIX_SIN_AUDIO").is_some() {
-        (motor::salida_simulada(), None)
+    let motor = if std::env::var_os("RUMBIX_SIN_AUDIO").is_some() {
+        motor::salida_simulada()
     } else {
-        match motor::abrir_salida() {
-            Ok((m, s)) => (m, Some(s)),
-            Err(e) => {
-                dj.lock().unwrap().avisos.push(format!("Sin sonido: {e} Conéctalos y vuelve a abrir."));
-                (Arc::new(Mutex::new(motor::Motor::nuevo(44100))), None)
-            }
-        }
+        Arc::new(Mutex::new(motor::Motor::nuevo(44100)))
     };
+    let _salida = std::env::var_os("RUMBIX_SIN_AUDIO").is_none().then(|| rumbix::salida::abrir(motor.clone()));
     dj::correr(dj.clone(), motor.clone());
     let viejas = dj.lock().unwrap().por_actualizar();
     if !viejas.is_empty() {

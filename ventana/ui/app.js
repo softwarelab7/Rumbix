@@ -212,11 +212,11 @@ function pintar() {
   for (const id of ['volumen', 'mezcla']) { const s = $('#' + id); if (document.activeElement !== s || !s.moviendo) s.value = a[id]; s.style.setProperty('--p', (s.value - s.min) / (s.max - s.min) * 100 + '%'); }
   $('#mezclaTxt').textContent = `${$('#mezcla').value} s`;
   $('#automatico').checked = a.automatico; $('#programada').checked = a.programada;
-  const iR = ['Calmar', 'Mantener', 'Subir'].indexOf(a.rumbo); $('#rumbo i').style.transform = `translateX(${iR * 100}%)`;
+  const iR = ['Comida', 'Calmar', 'Mantener', 'Subir'].indexOf(a.rumbo); $('#rumbo i').style.transform = `translateX(${iR * 100}%)`;
   document.querySelectorAll('#rumbo button').forEach((b, i) => { b.classList.toggle('si', i === iR); b.setAttribute('aria-pressed', i === iR); });
 
   const av = $('#aviso'), [he, to] = E.progreso;
-  av.textContent = to ? `Analizando ${Math.min(he + 1, to)} de ${to}` : E.avisos.length ? E.avisos.at(-1) + (E.avisos.length > 1 ? `  (+${E.avisos.length - 1})` : '') : '';
+  av.textContent = E.sinParlantes ? 'Se perdió el sonido. Estoy buscando los parlantes…' : to ? `Analizando ${Math.min(he + 1, to)} de ${to}` : E.avisos.length ? E.avisos.at(-1) + (E.avisos.length > 1 ? `  (+${E.avisos.length - 1})` : '') : '';
   av.title = to ? '' : E.avisos.join('\n');
   const f = E.proximaLoca;
   $('#cuenta').textContent = E.loca != null ? `Hora loca: quedan ${Math.ceil(E.loca / 60)} min` : f != null ? `Hora loca en ${f >= 3600 ? `${Math.floor(f / 3600)} h ${Math.floor(f % 3600 / 60)} min` : reloj(f)}` : '';
@@ -224,7 +224,7 @@ function pintar() {
 
   urgentes = [E.sonando, ...E.viene, ...E.sugerencias.map(s => s.ruta), ...E.antes].filter(r => porRuta.has(r)); noche();
   document.body.style.setProperty('--arriba', $('main').offsetTop + 'px');
-  sugerencias(); loca(a); filas(); if (urgentes.some(r => !caras.has(r))) pedirCaras();
+  sugerencias(); loca(a); filas(); extras(); if (urgentes.some(r => !caras.has(r))) pedirCaras();
 }
 
 function sugerencias() {
@@ -404,7 +404,7 @@ function filas() {
   pon($('#sonaron'), olvidar ? '¿Que puedan volver a sonar?' : `${yas} ya ${yas === 1 ? 'sonó' : 'sonaron'}`);
   pon(alto, vista.slice(i0, i1).map((c, k) => {
     const s = c.ruta === E.sonando, y = sono.has(c.ruta) && !s, l = enL.has(c.ruta);
-    const sub = [c.artista, c.genero, c.prende && `prendió ${c.prende}`, c.enfria && `enfrió ${c.enfria}`].filter(Boolean).map(esc).concat(y ? '<b class="ya">Ya sonó</b>' : []).concat(l && !eligiendo ? '<b class="marca">hora loca</b>' : []).join(' · ');
+    const sub = [c.artista, c.genero, c.prende && `prendió ${c.prende}`, c.enfria && `enfrió ${c.enfria}`].filter(Boolean).map(esc).concat(c.falla ? `<b class="mala" title="${esc(c.falla)}">Archivo dañado</b>` : []).concat(y ? '<b class="ya">Ya sonó</b>' : []).concat(l && !eligiendo ? '<b class="marca">hora loca</b>' : []).join(' · ');
     return `<div class="can${s ? ' suena' : ''}${brilla?.ruta === c.ruta && performance.now() < brilla.hasta ? ' brilla' : ''}${y ? ' sono' : ''}" data-r="${esc(c.ruta)}" style="transform:translateY(${(i0 + k) * FILA}px)"><button class="car" data-q="ya" title="Ponerla ya" aria-label="Poner ya: ${esc(c.titulo)}" ${s ? 'disabled' : ''}>${cara(c.ruta)}<i>${icono('play')}</i></button><span class="dos"><strong>${esc(c.titulo)}</strong><small>${sub}</small></span><span class="bpm">${Math.round(c.bpm)}</span>${tono(c)}<span class="ene" title="Energía ${c.energia.toFixed(0)} de 10" style="--e:${c.energia * 10}%"></span><span class="dur tenue">${reloj(c.duracion)}</span><span class="acc">${eligiendo ? `<button class="toca${l ? ' si' : ''}" data-q="loca" aria-pressed="${l}" aria-label="${l ? 'Quitar de' : 'Agregar a'} la hora loca: ${esc(c.titulo)}">${l ? icono('listo') : ''}</button>` : pideYa === c.ruta ? '<button class="seguro" data-q="ya">¿Ponerla ya?</button>' : `<button class="sig" data-q="sig">Siguiente</button><button class="mas" data-q="mas" aria-label="Más opciones">${icono('mas')}</button>`}</span></div>`;
   }).join('') || (canciones.length ? '<p class="nada">Ninguna canción coincide con la búsqueda.</p>' : '<p class="nada">Tu música va a aparecer aquí.</p>'));
 }
@@ -442,6 +442,7 @@ function ponerYa(ruta) {
 function abrirMenu(ruta, x, y, bloque) {
   const c = porRuta.get(ruta), ops = [['Poner ya', 'elegir', { ruta, ya: true }], ['Que sea la siguiente', 'elegir', { ruta, ya: false }], [E.ajustes.lista.includes(ruta) ? 'Quitar de la hora loca' : 'Agregar a la hora loca', 'loca_poner', { ruta }]];
   if (bloque?.matches('.sigue,.viene')) ops.splice(0, 9, ['Poner ya', 'elegir', { ruta, ya: true }], ...(bloque.matches('.viene') ? [ops[1]] : []), [bloque.matches('.mia') || E.loca != null ? 'Quitar de la noche' : 'Que escoja otra', 'fila_quitar', { ruta }]);
+  if (E.audifonos) ops.splice(1, 0, ['Escuchar en mis audífonos', () => { menu.hidden = true; oir(ruta); }]);
   if (bloque?.matches('.sigue,.viene')) return llenarMenu(ops, x, y);
   if (c.bpm * 2 <= 240) ops.push([`El ritmo real es el doble (${Math.round(c.bpm * 2)})`, 'bpm', { ruta, doble: true }]);
   if (c.bpm / 2 >= 40) ops.push([`El ritmo real es la mitad (${Math.round(c.bpm / 2)})`, 'bpm', { ruta, doble: false }]);
@@ -517,8 +518,8 @@ $('#rumbo').onclick = e => { const b = e.target.closest('button'); if (b) ajuste
 $('#cab').onclick = e => { const o = e.target.closest('button')?.dataset.o; if (o) { reves = por === o && !reves; por = o; try { localStorage.orden = JSON.stringify([por, reves]); } catch { /* sin almacenamiento */ } lista.scrollTop = 0; filtrar(); } };
 $('#buscar').oninput = () => { lista.scrollTop = 0; filtrar(); };
 addEventListener('keydown', e => {
-  if (e.key === 'Escape') { if (!menu.hidden) menu.hidden = true; else if (!$('#tele').hidden) $('#tele').hidden = true; else if (!$('#aspecto').hidden) aspecto(false); else if (eligiendo) elegirLoca(false); else if (document.body.classList.contains('abierto')) cajon(false); return; }
-  if (e.target.matches('input[type=search]') || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+  if (e.key === 'Escape') { if (!menu.hidden) menu.hidden = true; else if (!$('#cartelQr').hidden) $('#cartelQr').hidden = true; else if (PANELES.some(([id]) => !$('#' + id).hidden)) panel(null); else if (!$('#tele').hidden) $('#tele').hidden = true; else if (!$('#aspecto').hidden) aspecto(false); else if (eligiendo) elegirLoca(false); else if (document.body.classList.contains('abierto')) cajon(false); return; }
+  if (e.target.matches('input:not([type=range]):not([type=checkbox])') || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
   const k = e.key.toLowerCase();
   if (k === ' ' && !e.target.matches('button,input')) { e.preventDefault(); orden('alternar'); }
   else if (/^[0-9]$/.test(k) && E?.loca != null) lanzar(FX[(+k + 9) % 10][0]);
@@ -535,9 +536,8 @@ function vestir() {
   const m = ESCENA.poner(gusto.pista, $('#gl')); document.body.dataset.letra = gusto.letra;
   for (const [id, v] of [['#aPista', m ?? 'plana'], ['#aLetra', gusto.letra]]) document.querySelectorAll(id + ' button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v));
 }
-function aspecto(si) { $('#aspecto').hidden = !si; $('#verAspecto').setAttribute('aria-expanded', si); }
-$('#verAspecto').onclick = () => aspecto($('#aspecto').hidden);
-addEventListener('pointerdown', e => { if (!e.target.closest('#aspecto,#verAspecto')) aspecto(false); });
+function aspecto(si) { $('#aspecto').hidden = !si; }
+addEventListener('pointerdown', e => { if (!e.target.closest('#aspecto')) aspecto(false); });
 for (const [id, k] of [['#aPista', 'pista'], ['#aLetra', 'letra']]) $(id).onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   gusto[k] = b.dataset.v; vestir(); guardarGusto();
@@ -590,8 +590,61 @@ async function tele(poner) {
     : !d.red ? 'Este computador no está en ninguna red. Conéctalo a un wifi, o a los datos compartidos del teléfono.' : 'Apunta la cámara del teléfono al código. Solo entra quien lo escanee.';
   $('#teleUrl').textContent = d.red ? d.url : '';
   if (!d.red) { $('#teleQr').innerHTML = ''; return; }
-  let p = ''; for (let i = 0; i < d.puntos.length; i++) if (d.puntos[i] === '1') p += `M${i % d.lado + 3} ${Math.floor(i / d.lado) + 3}h1v1h-1z`;
-  $('#teleQr').innerHTML = `<svg viewBox="0 0 ${d.lado + 6} ${d.lado + 6}" shape-rendering="crispEdges" role="img" aria-label="Código para el teléfono"><path fill="#fff" d="M0 0h${d.lado + 6}v${d.lado + 6}H0z"/><path fill="#0f1c1e" d="${p}"/></svg>`;
+  $('#teleQr').innerHTML = qr(d);
 }
-$('#telefono').onclick = () => { const t = $('#tele'); t.hidden = !t.hidden; $('#telefono').setAttribute('aria-expanded', !t.hidden); if (!t.hidden) { aspecto(false); tele(); } };
-addEventListener('pointerdown', e => { if (!$('#tele').contains(e.target) && !$('#telefono').contains(e.target)) { $('#tele').hidden = true; $('#telefono').setAttribute('aria-expanded', false); } });
+addEventListener('pointerdown', e => { if (!e.target.closest('#tele')) $('#tele').hidden = true; });
+$('#mas').onclick = e => { const b = e.currentTarget, k = b.getBoundingClientRect(); if (!menu.hidden && menu.de === b) return void (menu.hidden = true);
+  llenarMenu([['Control desde el teléfono', () => { menu.hidden = true; panel(null); $('#tele').hidden = false; tele(); }], ['Apariencia', () => { menu.hidden = true; panel(null); aspecto(true); }]], k.left, k.bottom + 4, 1, b); };
+
+/* ---------- Paneles de arriba: Pedidos y Fiesta ---------- */
+const PANELES = [['pedidos', 'verPedidos'], ['fiesta', 'verFiesta']];
+function panel(cual) { for (const [id, b] of PANELES) { const si = id === cual; $('#' + id).hidden = !si; $('#' + b).setAttribute('aria-expanded', si); if (si) $('#' + id).style.left = Math.max(8, Math.min($('#' + b).getBoundingClientRect().left, innerWidth - $('#' + id).offsetWidth - 8)) + 'px'; } if (cual) { aspecto(false); $('#tele').hidden = true; extras(); } }
+for (const [id, b] of PANELES) $('#' + b).onclick = () => panel($('#' + id).hidden ? id : null);
+$('#grabando').onclick = () => panel($('#fiesta').hidden ? 'fiesta' : null);
+addEventListener('pointerdown', e => { if (!e.target.closest('.panel,#verPedidos,#verFiesta,#grabando,#menu')) panel(null); });
+
+const ruta2 = r => r.split('/').filter(Boolean).at(-1) ?? r;
+let tarjetas = [], grabado = '', seguroBorrar = null;
+/** Lo que cambia mientras corre la fiesta: pedidos, grabación, audífonos. */
+function extras() {
+  const P = [...(E.pedidos ?? [])].sort((a, b) => b.votos - a.votos || a.id - b.id), n = $('#nPedidos');
+  n.hidden = !P.length; if (n.textContent !== String(P.length)) { n.textContent = P.length; if (P.length && !calma.matches) n.animate([{ transform: 'scale(1.5)' }, { transform: 'none' }], { duration: 300, easing: SALE }); }
+  const g = $('#grabando'); g.hidden = E.graba == null; if (E.graba != null) pon(g, `<i></i>${reloj(E.graba)}`);
+  if (!$('#pedidos').hidden) {
+    pon($('#listaPedidos'), P.map(p => { const c = porRuta.get(p.ruta); return c ? `<div class="ped" data-id="${p.id}"><span class="car">${cara(p.ruta)}</span><span class="dos"><strong>${esc(c.titulo)}</strong><small>${esc([p.quien && `la pide ${p.quien}`, p.votos > 1 && `la quieren ${p.votos}`, c.artista].filter(Boolean).join(' · '))}</small></span><button data-si="1">Ponerla</button><button data-si="0" aria-label="No ponerla: ${esc(c.titulo)}">${icono('quita')}</button></div>` : ''; }).join('') || '<p class="tenue">Todavía nadie ha pedido. Cuando aceptes una, Rumbix la mete donde mejor pegue.</p>');
+    if (P.some(p => !caras.has(p.ruta))) { urgentes.push(...P.map(p => p.ruta)); pedirCaras(); }
+  }
+  if (!$('#fiesta').hidden) {
+    pon($('#perfiles'), (E.perfiles ?? []).map(p => `<div class="perfil${p === E.perfil ? ' si' : ''}" data-p="${esc(p)}"><button data-q="usar" aria-pressed="${p === E.perfil}">${esc(p)}</button><button data-q="borra" aria-label="Borrar ${esc(p)}">${seguroBorrar === p ? '¿Borrar?' : icono('quita')}</button></div>`).join(''));
+    const mu = E.musica ?? []; pon($('#musica'), (mu.length ? mu.map(m => `<div class="perfil si" title="${esc(m)}"><button disabled>${esc(ruta2(m))}</button><button data-m="${esc(m)}" aria-label="Quitar ${esc(ruta2(m))}">${icono('quita')}</button></div>`).join('') : '<p class="tenue">Rumbix escoge de toda tu música.</p>') + `<button data-mas>${mu.length ? 'Agregar otra carpeta' : 'Solo de una carpeta'}</button>`);
+    $('#grabar').textContent = E.graba != null ? `Terminar y guardar (${reloj(E.graba)})` : 'Empezar a grabar'; $('#grabar').classList.toggle('loca', E.graba != null);
+    $('#grabaTxt').textContent = E.graba != null ? 'Se está guardando en mp3, con la lista de canciones y la hora de cada una.' : grabado || 'Guarda la mezcla en un mp3 en tu carpeta de Música.';
+    $('#orejas').hidden = tarjetas.length < 2; if (tarjetas.length > 1) elige($('#tarjeta'), E.audifonos ?? '', tarjetas.find(t => t[0] === E.audifonos)?.[1] ?? 'Escoge dónde están');
+    const M = [...(E.malas ?? []).map(([n, e]) => [n, e]), ...canciones.filter(c => c.falla).map(c => [c.titulo, c.falla])]; $('#malas').hidden = !M.length;
+    if (M.length) { $('#malas h3').textContent = M.length === 1 ? 'Un archivo con problemas' : `${M.length} archivos con problemas`; pon($('#malas ul'), M.slice(0, 40).map(([n, e]) => `<li><strong>${esc(n)}</strong> <span class="tenue">${esc(e)}</span></li>`).join('')); }
+  }
+  const pv = E.previa, z = $('#previa'); z.hidden = !pv; if (pv) { pon(z.querySelector('.car'), cara(pv[0])); const t = `${porRuta.get(pv[0])?.titulo ?? ''} · ${reloj(pv[1])}`; z.querySelector('strong').textContent = t; pon($('#previaNo'), icono('quita')); }
+}
+$('#listaPedidos').onclick = e => { const b = e.target.closest('[data-si]'); if (b) orden(b.dataset.si === '1' ? 'pedido_si' : 'pedido_no', { id: +b.closest('[data-id]').dataset.id }); };
+$('#anotar').oninput = () => { const b = llano($('#anotar').value.trim()).split(/\s+/).filter(Boolean), v = b.length ? canciones.filter(c => { const t = llano(`${c.titulo} ${c.artista}`); return b.every(x => t.includes(x)); }).slice(0, 5) : [];
+  pon($('#anotados'), v.map(c => `<button data-r="${esc(c.ruta)}"><span class="car">${cara(c.ruta)}</span><span class="dos"><strong>${esc(c.titulo)}</strong><small>${esc(c.artista)}${E.yaSonaron.includes(c.ruta) ? ' · ya sonó' : ''}</small></span></button>`).join('') || (b.length ? '<p class="tenue">No tienes esa canción.</p>' : '')); };
+$('#anotados').onclick = e => { const b = e.target.closest('[data-r]'); if (!b) return; pedir('orden', { que: 'pedido_anotar', a: { ruta: b.dataset.r } }).then(() => { $('#anotar').value = ''; pon($('#anotados'), ''); tic(); }, x => pon($('#anotados'), `<p class="tenue">${esc(x)}</p>`)); };
+$('#perfiles').onclick = e => { const b = e.target.closest('button'), p = b?.closest('[data-p]')?.dataset.p; if (!p) return; if (b.dataset.q === 'usar') return void orden('perfil_usar', { nombre: p });
+  if (seguroBorrar === p) { seguroBorrar = null; orden('perfil_borrar', { nombre: p }); } else { seguroBorrar = p; extras(); setTimeout(() => { if (seguroBorrar === p) { seguroBorrar = null; extras(); } }, 4000); } };
+$('#nuevoPerfil').onsubmit = e => { e.preventDefault(); const i = $('#nombrePerfil'); if (i.value.trim()) orden('perfil_guardar', { nombre: i.value }); i.value = ''; i.blur(); };
+$('#musica').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.m) orden('musica_quitar', { ruta: b.dataset.m }); else pedir('musica_de').then(tic, console.error); };
+$('#grabar').onclick = () => pedir('grabar').then(a => { if (a) grabado = `Quedó guardada en ${a}`; tic(); }, x => { grabado = String(x); tic(); });
+$('#tarjeta').onclick = e => { const b = e.currentTarget, k = b.getBoundingClientRect(); llenarMenu(tarjetas.map(([id, n]) => [n, () => { menu.hidden = true; ajuste('audifonos', id); }, null, id === E.audifonos]), k.left, k.bottom + 4, 1, b); };
+const oir = (ruta, x = {}) => pedir('previa', { ruta, ...x }).then(tic, e => { $('#aviso').textContent = e; });
+$('#previa').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.s) oir(null, { salto: +b.dataset.s }); else { if (b.id === 'previaSig') orden('elegir', { ruta: E.previa[0], ya: false }); oir(null); } };
+const buscarTarjetas = () => pedir('salidas').then(v => { tarjetas = v ?? []; }, () => {}); buscarTarjetas(); $('#verFiesta').addEventListener('click', buscarTarjetas);
+
+/* Código de los invitados */
+const qr = d => { let p = ''; for (let i = 0; i < d.puntos.length; i++) if (d.puntos[i] === '1') p += `M${i % d.lado + 3} ${Math.floor(i / d.lado) + 3}h1v1h-1z`; return `<svg viewBox="0 0 ${d.lado + 6} ${d.lado + 6}" shape-rendering="crispEdges" role="img" aria-label="Código"><path fill="#fff" d="M0 0h${d.lado + 6}v${d.lado + 6}H0z"/><path fill="#1c1436" d="${p}"/></svg>`; };
+async function invitar(poner) {
+  let d; try { d = await pedir('invitados', { poner: poner ?? null }); } catch (e) { $('#invitaTxt').textContent = e; return; }
+  $('#invitaTxt').textContent = !d.prendido ? 'Tus invitados pueden pedir desde el celular. Tú decides cuáles entran.' : !d.red ? 'Este computador no está en ninguna red. Conéctalo a un wifi.' : 'Los pedidos están abiertos para quien escanee el código en el mismo wifi.';
+  $('#invitaPoner').textContent = d.prendido ? 'Cerrar los pedidos' : 'Abrir los pedidos'; $('#invitaPoner').onclick = () => invitar(!d.prendido);
+  $('#invitaVer').hidden = !d.red; $('#invitaVer').onclick = () => { $('#cartelQr div').innerHTML = `${qr(d)}<small>${esc(d.url)}</small>`; $('#cartelQr').hidden = false; panel(null); };
+}
+$('#verPedidos').addEventListener('click', () => invitar()); $('#cartelQr button').onclick = () => $('#cartelQr').hidden = true;
