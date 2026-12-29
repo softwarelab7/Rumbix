@@ -55,9 +55,10 @@ if (!window.__TAURI__) window.DEMO = (() => {
     E.nivel = E.pausado ? 0 : .5 + .3 * Math.random();
     if (E.loca != null && (E.loca -= dt) <= 0) E.loca = null;
     E.manual = mano;
-    let s = bib.filter(c => c.ruta !== E.sonando && !E.yaSonaron.includes(c.ruta)).map(c => puntuar(cual, c)).sort((a, b) => b.puntos - a.puntos);
+    let s = bib.filter(c => c.ruta !== E.sonando && !E.salto?.includes(c.ruta) && !E.antes?.includes(c.ruta) && !E.yaSonaron.includes(c.ruta)).map(c => puntuar(cual, c)).sort((a, b) => b.puntos - a.puntos);
     if (!s.length) E.yaSonaron = [E.sonando];
-    E.sugerencias = s.slice(0, 3);
+    E.sugerencias = s.slice(0, 4);
+    if (!mano && E.fila?.length) { E.siguiente = E.fila.shift(); mano = true; }
     if (!mano) E.siguiente = (E.loca != null && A.lista.find(x => !E.yaSonaron.includes(x))) || E.sugerencias[0]?.ruta || null;
     if (E.siguiente && !E.sugerencias.some(x => x.ruta === E.siguiente)) E.sugerencias.unshift(puntuar(cual, de(E.siguiente)));
     if (mz) {
@@ -80,7 +81,7 @@ if (!window.__TAURI__) window.DEMO = (() => {
     if (E.cita.falta < .06 || E.sinEsperar) {
       const p = puntuar(cual, de(libre.ruta)), ok = Math.abs(p.v - 1) <= .06;
       Object.assign(libre, { seg: 0, vel: ok ? p.v : 1, sonando: true });
-      mz = { p: 0, dura: ok ? A.mezcla : 4 }; E.mezclando = true; E.activo = 1 - E.activo; E.sonando = libre.ruta;
+      mz = { p: 0, dura: ok ? A.mezcla : 4 }; E.mezclando = true; E.activo = 1 - E.activo; E.antes = [...E.antes, E.sonando].slice(-3); E.sonando = libre.ruta;
       E.yaSonaron.push(libre.ruta); E.cita = null; E.mezclarYa = E.sinEsperar = mano = false; E.siguiente = null;
     }
   };
@@ -91,6 +92,8 @@ if (!window.__TAURI__) window.DEMO = (() => {
       votar: () => { const c = de(a.ruta), pre = E.voto?.[0] === a.ruta ? E.voto[1] : null;
         if (pre === true) c.prende--; if (pre === false) c.enfria--; E.voto = null;
         if (pre !== a.prendio) { a.prendio ? c.prende++ : c.enfria++; E.voto = [a.ruta, a.prendio]; } E.rev++; },
+      fila: () => { E.siguiente = null; mano = false; E.fila = a.rutas.filter(r => r !== E.sonando); },
+      fila_quitar: () => { if (!E.fila.includes(a.ruta) && !(mano && E.siguiente === a.ruta)) (E.salto ??= []).push(a.ruta); E.fila = E.fila.filter(r => r !== a.ruta); if (E.siguiente === a.ruta) { E.siguiente = null; mano = false; } },
       elegir: () => { E.siguiente = a.ruta; mano = true; if (a.ya) E.mezclarYa = true; },
       soltar: () => { mano = false; E.mezclarYa = E.sinEsperar = false; E.siguiente = null; E.cita = null; },
       saltar: () => { E.decks[a.deck].seg = a.seg; E.cita = null; }, avisos: () => E.avisos = [],
@@ -124,6 +127,8 @@ if (!window.__TAURI__) window.DEMO = (() => {
     if (cmd === 'carpeta_loca') { A.carpeta = 'Hora Loca'; ['demo13', 'demo4'].forEach(r => A.lista.includes(r) || A.lista.push(r)); return; }
     if (cmd === 'agregar') { E.avisos = ['Esto es una demostración: en la app aquí eliges tu música.']; return; }
     paso(); if (fx && performance.now() - fx.t > fx.n) fx = null; E.fx = fx && [fx.k, (performance.now() - fx.t) / fx.n];
+    E.antes = E.antes ?? ['demo3', 'demo12', 'demo14']; E.fila = E.fila ?? []; E.manual = mano; E.quedanLoca = E.loca != null ? A.lista.length : null;
+    { const f = [E.siguiente, ...(E.loca != null ? A.lista.filter(r => !E.yaSonaron.includes(r)) : []), ...E.fila].filter(Boolean), v = [...new Set(f)].filter(r => r !== E.sonando && de(r)); let u = v.at(-1); while (v.length < 8) { const o = bib.filter(c => c.ruta !== E.sonando && !v.includes(c.ruta) && !E.yaSonaron.includes(c.ruta) && !E.antes.includes(c.ruta) && !E.salto?.includes(c.ruta) && !A.lista.includes(c.ruta)).map(c => puntuar(de(u ?? E.sonando), c)).sort((a, b) => b.puntos - a.puntos)[0]; if (!o) break; v.push(u = o.ruta); } E.viene = v; }
     E.cola = E.loca != null ? A.lista.filter(r => !E.yaSonaron.includes(r)) : null;
     let falta = null;
     if (A.programada) { const h = new Date(); h.setHours(A.hora, A.minuto, 0, 0); if (h <= Date.now()) h.setDate(h.getDate() + 1); falta = (h - Date.now()) / 1000; }

@@ -55,6 +55,8 @@ así que la verificación en dos pasos de la cuenta sigue siendo indispensable.
 - **No repite**: lo que ya sonó en la fiesta no vuelve a salir en Qué sigue, aunque cierres la app. Pasadas 8 horas empieza de cero.
 - **Carpetas al día**: si copias, mueves o borras canciones, Rumbix se da cuenta solo.
 - **Género y carátula**: salen del archivo o de la carpeta, sin internet. El género se puede corregir por artista.
+- **La noche en una línea**: cada canción es un bloque con su carátula y la hora a la que entra; más alto, más movida.
+  Se arrastra una canción al puesto que uno quiera; lo demás lo escoge Rumbix. Un clic en un bloque deja ponerlo ya o quitarlo.
 - **La que suena** (tecla S) lleva la lista hasta la canción que está sonando.
 - **Prendió** (tecla P) y **Enfrió** (tecla E): dile a la app cómo respondió la gente a lo que suena.
   Lo recuerda de una fiesta a otra. Toca de nuevo el mismo botón para quitar el voto.

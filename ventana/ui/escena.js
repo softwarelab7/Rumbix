@@ -26,7 +26,7 @@ float nivel(int d, float k, float S, int i0){
 }
 void main(){
   vec2 p=vec2(gl_FragCoord.x,uR.y*uK-gl_FragCoord.y)/uK; int d=p.y>uSe?1:0; float viv=uE[d].x; vec3 c=uC[d];
-  vec3 col=uTinta*.62;
+  vec3 col=uTinta;
   for(int q=0;q<2;q++){ float y=(p.y-uD[q].x)/(uD[q].y*1.7), x=(p.x-uAg)/(uR.x*.36); col+=uC[q]*exp(-(x*x+y*y)*1.5)*(.05+.15*uE[q].x+.10*uE[q].y*uE[q].x); }
   const float S=4.; int i0=d==0?uI.x:uI.y; float por=uD[d].w, paso=S/por, frac=uD[d].z-${ANTES}.-.5;
   float m=(p.x-uAg)*por+frac+float(i0%int(S)), k=floor(m/S), cx=uAg+((k+.5)*S-float(i0%int(S))-frac)/por;
@@ -80,11 +80,11 @@ void main(){
   col=mix(col,col*.42+uTinta*.1,ant*.72);
   float r=length(vec2(x-uAg,(z-.5)*260.)); if(uAn>0.) col=mix(col,uAnillo*1.2,(1.-uAn)*exp(-pow((r-uAn*uR.x*.6)/40.,2.)));
   float nie=smoothstep(uR.x*.62,uR.x*1.12,vP.w)*.8+z*.30; col=mix(col,uTinta,clamp(nie,0.,.92));
-  col*=viv; vec2 q=vec2(gl_FragCoord.x,uR.y*uK-gl_FragCoord.y)/uK; vec3 fon=uTinta*.72;
+  col*=viv; vec2 q=vec2(gl_FragCoord.x,uR.y*uK-gl_FragCoord.y)/uK; vec3 fon=uTinta;
   for(int d=0;d<2;d++){ float a=(q.y-uD[d].x)/(uD[d].y*1.9), b=(q.x-uAg)/(uR.x*.42); fon+=uC[d]*exp(-(a*a+b*b)*1.6)*(.05+.13*uE[d].x+.07*uE[d].y*uE[d].x); }
   o=vec4(mix(fon,col,smoothstep(uIz-34.,uIz+70.,x)*smoothstep(.0,.10,vH+.02+(1.-z)*.03)),1);
 }`;
-  const cieloF = cuerpo + `out vec4 o; void main(){ vec2 p=vec2(gl_FragCoord.x,uR.y*uK-gl_FragCoord.y)/uK; vec3 c=uTinta*.72;
+  const cieloF = cuerpo + `out vec4 o; void main(){ vec2 p=vec2(gl_FragCoord.x,uR.y*uK-gl_FragCoord.y)/uK; vec3 c=uTinta;
   for(int d=0;d<2;d++){ float y=(p.y-uD[d].x)/(uD[d].y*1.9), x=(p.x-uAg)/(uR.x*.42); c+=uC[d]*exp(-(x*x+y*y)*1.6)*(.05+.13*uE[d].x+.07*uE[d].y*uE[d].x); }
   c+=(azar(p+fract(uTi))-.5)*.018; o=vec4(c,1); }`;
 
@@ -167,7 +167,7 @@ void main(){
     const usar = x => {
       const u = x.u; gl.useProgram(x.p); gl.uniform2f(u.uR, q.W, q.H); gl.uniform1f(u.uK, K); gl.uniform1f(u.uTi, q.t % 600);
       gl.uniform1f(u.uAg, q.aguja); gl.uniform1f(u.uIz, q.izq); gl.uniform1f(u.uCr, q.cruce); gl.uniform1f(u.uSe, q.costura); gl.uniform1f(u.uOla, q.ola); gl.uniform1f(u.uCal, q.calma ? 0 : 1);
-      gl.uniform4fv(u.uD, uD); gl.uniform4fv(u.uE, uE); gl.uniform3fv(u.uC, [...hex('#ffb829'), ...hex('#19b8a6')]); gl.uniform3fv(u.uTinta, hex('#0f1c1e')); gl.uniform3fv(u.uCrema, hex('#fff1db'));
+      gl.uniform4fv(u.uD, uD); gl.uniform4fv(u.uE, uE); gl.uniform3fv(u.uC, [...hex('#ffb829'), ...hex('#19b8a6')]); gl.uniform3fv(u.uTinta, hex(q.tinta)); gl.uniform3fv(u.uCrema, hex('#fff1db'));
       gl.uniform3fv(u.uAnillo, hex(q.anillo?.color ?? '#ffffff')); gl.uniform1f(u.uAn, q.anillo?.p ?? 0); gl.uniform2i(u.uI, I[0], I[1]);
     };
     gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);

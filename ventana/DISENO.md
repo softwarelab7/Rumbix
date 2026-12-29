@@ -14,5 +14,7 @@ Una sola especificación para toda la ventana. Los valores viven como variables 
 | Esquinas | 4 fichas, 8 controles y filas, 12 menús (`--r1` a `--r3`) | Propia |
 | Movimiento | Botones y paneles por debajo de 300 ms; un solo momento grande, la hora loca. Con «reducir movimiento» no hay vuelos, papelillo ni telón | Apple y las guías de Emil Kowalski |
 
-Lo que es propio y no se cambia por parecerse a otra plataforma: el tablero amarillo y turquesa,
-el rosado de la hora loca, y el logo en Anybody. La letra de la app se escoge en Apariencia; la de fábrica es Funnel.
+Lo que es propio y no se cambia por parecerse a otra plataforma: la línea de la noche (bloques que suben con la energía),
+que cada canción conserve su color entre «sigue» y «suena», el rosado de la hora loca y que al arrancar todo pase a amarillo,
+y el logo en Anybody. Los colores base son berenjena `#1c1436`, amarillo `#ffb829`, turquesa `#19b8a6` y rosado `#ff3f7f`.
+La letra de fábrica es Cartel (Big Shoulders e Instrument Sans); se cambia en Apariencia.

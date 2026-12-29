@@ -1,13 +1,13 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Rumbix",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "identifier": "co.rumbix.app",
   "build": { "frontendDist": "ui" },
   "app": {
     "withGlobalTauri": true,
     "windows": [
-      { "title": "Rumbix", "width": 1280, "height": 820, "minWidth": 760, "minHeight": 620, "backgroundColor": "#0f1c1e" }
+      { "title": "Rumbix", "width": 1280, "height": 820, "minWidth": 760, "minHeight": 620, "backgroundColor": "#1c1436" }
     ],
     "security": {
       "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src ipc: http://ipc.localhost"

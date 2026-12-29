@@ -54,7 +54,7 @@ fn estado(app: State<App>) -> Value {
 }
 
 fn estado_de(app: &App) -> Value {
-    let d = app.dj.lock().unwrap();
+    let mut d = app.dj.lock().unwrap();
     let ahora = Local::now();
     let mut sug: Vec<Value> = d
         .sugerencias
@@ -72,6 +72,7 @@ fn estado_de(app: &App) -> Value {
         };
         sug.insert(0, json!({ "ruta": r, "puntos": p.min(100.0), "motivo": m }));
     }
+    let viene = d.que_viene(8);
     let a = &d.ajustes;
     let fijo = json!({
         "rev": d.revision,
@@ -81,6 +82,9 @@ fn estado_de(app: &App) -> Value {
         "sugerencias": sug,
         "mezclarYa": d.mezclar_ya,
         "yaSonaron": d.noche.sonaron.keys().collect::<Vec<_>>(),
+        "viene": viene,
+        "fila": d.fila,
+        "antes": d.sonaron_antes(3),
         "voto": d.voto,
         "avisos": d.avisos,
         "progreso": [d.progreso.hechas, d.progreso.total],
@@ -180,6 +184,11 @@ fn ordenar(app: &App, que: &str, a: Value) -> Result<(), String> {
         "votar" => d.votar(&texto("ruta")?, si("prendio")?),
         "elegir" => d.elegir(&texto("ruta")?, si("ya")?),
         "soltar" => d.soltar(),
+        "fila" => {
+            let v = a["rutas"].as_array().ok_or("faltan rutas")?;
+            d.poner_fila(v.iter().filter_map(|r| r.as_str().map(str::to_string)).take(40).collect());
+        }
+        "fila_quitar" => d.quitar_de_fila(&texto("ruta")?),
         "saltar" => {
             let k = numero("deck")? as usize;
             app.motor.lock().unwrap().saltar(k.min(1), numero("seg")?);

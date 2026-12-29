@@ -125,6 +125,12 @@ pub struct Dj {
     pub noche: Noche,
     guardar_noche: bool,
     voces_listas: HashMap<String, Arc<Pista>>,
+    /// Lo que la persona puso en la línea de la noche, después de la siguiente.
+    pub fila: Vec<String>,
+    /// Las que la persona no quiso cuando Rumbix las propuso. Hoy no se vuelven a proponer.
+    saltadas: HashSet<String>,
+    /// Último pronóstico y con qué datos se hizo, para no repetir la cuenta en cada pedido.
+    pronostico: (String, Vec<String>),
     pub mezclar_ya: bool,
     pub loca: Option<LocaActiva>,
     pub proxima_loca: Option<DateTime<Local>>,
@@ -196,6 +202,9 @@ impl Dj {
                 .unwrap_or_default(),
             guardar_noche: false,
             voces_listas: HashMap::new(),
+            fila: vec![],
+            saltadas: HashSet::new(),
+            pronostico: Default::default(),
             mezclar_ya: false,
             loca: None,
             proxima_loca: None,
@@ -228,8 +237,112 @@ impl Dj {
 
     pub fn elegir(&mut self, ruta: &str, ya: bool) {
         self.rotas.remove(ruta);
+        self.saltadas.remove(ruta);
+        self.fila.retain(|r| r != ruta);
         self.siguiente = Some((ruta.to_string(), true));
         self.mezclar_ya |= ya;
+    }
+
+    /// Lo que sigue, en el orden que lo dejó la persona en la línea de la noche.
+    /// Lo que no se nombre lo escoge Rumbix después.
+    pub fn poner_fila(&mut self, rutas: Vec<String>) {
+        let mut v: Vec<String> = vec![];
+        for r in rutas {
+            if self.buscar(&r).is_some() && !v.contains(&r) && self.sonando.as_ref().is_none_or(|c| c.ruta != r) {
+                self.rotas.remove(&r);
+                v.push(r);
+            }
+        }
+        self.siguiente = None;
+        if let Some(l) = &mut self.loca {
+            l.faltan.retain(|r| !v.contains(r));
+            for r in v.iter().rev() {
+                l.faltan.push_front(r.clone());
+            }
+            self.fila.clear();
+        } else {
+            self.fila = v;
+        }
+        self.recalcular();
+        self.decidir();
+    }
+
+    /// Quita una canción de lo que viene.
+    pub fn quitar_de_fila(&mut self, ruta: &str) {
+        let suya = self.fila.iter().any(|r| r == ruta) || self.siguiente.as_ref().is_some_and(|s| s.1 && s.0 == ruta);
+        self.fila.retain(|r| r != ruta);
+        if let Some(l) = &mut self.loca {
+            l.faltan.retain(|r| r != ruta);
+        } else if !suya {
+            self.saltadas.insert(ruta.to_string());
+        }
+        if self.siguiente.as_ref().is_some_and(|s| s.0 == ruta) {
+            self.siguiente = None;
+            self.mezclar_ya = false;
+        }
+        self.recalcular();
+        self.decidir();
+    }
+
+    /// Las próximas `n`: la siguiente, lo que puso la persona y, de ahí en adelante,
+    /// lo que Rumbix escogería si nada cambia.
+    pub fn que_viene(&mut self, n: usize) -> Vec<String> {
+        let Some(actual) = self.sonando.clone() else { return vec![] };
+        let clave = format!(
+            "{n} {} {:?} {:?} {:?} {:?} {} {} {} {}",
+            actual.ruta,
+            self.siguiente,
+            self.fila,
+            self.rumbo(),
+            self.loca.as_ref().map(|l| &l.faltan),
+            self.noche.sonaron.len(),
+            self.revision,
+            self.ajustes.automatico,
+            self.saltadas.len()
+        );
+        if self.pronostico.0 == clave {
+            return self.pronostico.1.clone();
+        }
+        let mut v: Vec<String> = vec![];
+        let fijas = self.siguiente.iter().map(|s| &s.0).chain(self.loca.iter().flat_map(|l| &l.faltan)).chain(&self.fila);
+        for r in fijas {
+            if v.len() < n && !v.contains(r) && *r != actual.ruta && self.buscar(r).is_some() {
+                v.push(r.clone());
+            }
+        }
+        let reservadas: HashSet<&String> =
+            if self.loca.is_none() { self.ajustes.loca.lista.iter().collect() } else { HashSet::new() };
+        while v.len() < n && (self.ajustes.automatico || self.loca.is_some()) {
+            let ultima = v.last().and_then(|r| self.buscar(r)).unwrap_or(&actual);
+            let otra = sugerir::sugerir(
+                ultima,
+                self.biblioteca.iter().map(|c| c.as_ref()),
+                self.rumbo(),
+                |r| {
+                    !self.rotas.contains(r)
+                        && !self.noche.sonaron.contains_key(r)
+                        && !self.saltadas.contains(r)
+                        && !reservadas.iter().any(|x| *x == r)
+                        && !v.iter().any(|x| x == r)
+                },
+                |r| self.votos(r),
+                1,
+            );
+            let Some(s) = otra.into_iter().next() else { break };
+            v.push(s.ruta);
+        }
+        self.pronostico = (clave, v.clone());
+        v
+    }
+
+    /// Las últimas `n` que sonaron, de la más vieja a la más nueva, sin contar la actual.
+    pub fn sonaron_antes(&self, n: usize) -> Vec<String> {
+        let mut v: Vec<(&u32, &String)> = self.noche.sonaron.iter().map(|(r, t)| (t, r)).collect();
+        v.sort();
+        v.dedup_by_key(|x| *x.0);
+        let actual = self.sonando.as_ref().and_then(|c| self.noche.sonaron.get(&c.ruta)).copied();
+        v.retain(|x| Some(*x.0) != actual && self.buscar(x.1).is_some());
+        v.split_off(v.len().saturating_sub(n)).into_iter().map(|x| x.1.clone()).collect()
     }
 
     /// El botón de empezar, pausar y seguir.
@@ -256,6 +369,7 @@ impl Dj {
     /// Suelta la canción elegida a mano para que la app vuelva a escoger.
     pub fn soltar(&mut self) {
         self.siguiente = None;
+        self.fila.clear();
         self.mezclar_ya = false;
         self.sin_esperar = false;
         self.recalcular();
@@ -360,6 +474,10 @@ impl Dj {
             }
             None => l.lista.retain(|r| r != vieja),
         }
+        match nueva {
+            Some(n) => self.fila.iter_mut().filter(|r| *r == vieja).for_each(|r| *r = n.to_string()),
+            None => self.fila.retain(|r| r != vieja),
+        }
         if let Some(l) = &mut self.loca {
             match nueva {
                 Some(n) => l.faltan.iter_mut().filter(|r| *r == vieja).for_each(|r| *r = n.to_string()),
@@ -395,6 +513,7 @@ impl Dj {
         // Otra fiesta, o ya sonó todo y se está repitiendo: empieza una vuelta nueva.
         if ahora.timestamp() - n.ultima >= OTRA_FIESTA || (!quedan && n.sonaron.contains_key(&c.ruta)) {
             n.sonaron.clear();
+            self.saltadas.clear();
         }
         n.ultima = ahora.timestamp();
         n.turno += 1;
@@ -528,6 +647,7 @@ impl Dj {
                 rumbo,
                 |r| {
                     !self.rotas.contains(r)
+                        && !self.saltadas.contains(r)
                         && !reservadas.iter().any(|x| *x == r)
                         && match self.noche.sonaron.get(r) {
                             Some(puesto) => repetir && *puesto <= hace_poco,
@@ -535,7 +655,7 @@ impl Dj {
                         }
                 },
                 |r| self.votos(r),
-                3,
+                4,
             )
         };
         let mut s = calcular(false);
@@ -570,6 +690,13 @@ impl Dj {
                 self.siguiente = Some((r.clone(), false));
                 return;
             }
+        }
+        while self.fila.first().is_some_and(|r| self.rotas.contains(r) || self.buscar(r).is_none()) {
+            self.fila.remove(0);
+        }
+        if !self.fila.is_empty() {
+            self.siguiente = Some((self.fila.remove(0), true));
+            return;
         }
         let quiere = self.ajustes.automatico || self.loca.is_some() || self.mezclar_ya;
         if !quiere {
@@ -751,6 +878,7 @@ fn anotar(d: &mut Dj, c: Arc<Cancion>, ahora: DateTime<Local>) {
     if d.voto.as_ref().is_some_and(|v| v.0 == c.ruta) {
         d.voto = None;
     }
+    d.fila.retain(|r| *r != c.ruta);
     d.marcar_sonada(&c, ahora);
     if d.siguiente.as_ref().is_some_and(|s| s.0 == c.ruta) {
         d.siguiente = None;
@@ -1154,6 +1282,9 @@ mod pruebas {
             noche: Noche::default(),
             guardar_noche: false,
             voces_listas: HashMap::new(),
+            fila: vec![],
+            saltadas: HashSet::new(),
+            pronostico: Default::default(),
             mezclar_ya: false,
             loca: None,
             proxima_loca: None,
@@ -1216,6 +1347,30 @@ mod pruebas {
         dj.lock().unwrap().elegir(&r[0], true);
         let orden = avanzar(&dj, &m, &mut t, 150);
         assert_eq!(orden, [r[0].clone(), r[2].clone(), r[1].clone()]);
+    }
+
+    #[test]
+    fn la_noche_se_cumple_en_el_orden_que_la_persona_la_deja() {
+        let (dj, m, r) = fiesta(
+            "noche",
+            &[("a", 120.0, 5.0), ("b", 121.0, 5.0), ("c", 122.0, 5.0), ("d", 123.0, 5.0), ("lejos", 170.0, 5.0)],
+        );
+        let mut t = Local::now();
+        dj.lock().unwrap().elegir(&r[0], true);
+        avanzar(&dj, &m, &mut t, 5);
+        {
+            let mut d = dj.lock().unwrap();
+            assert_eq!(d.que_viene(6), [1, 2, 3, 4].map(|i| r[i].clone()), "sin tocar nada, por parecido");
+            d.poner_fila(vec![r[4].clone(), r[3].clone(), r[0].clone()]);
+            assert_eq!(d.que_viene(3), [4, 3, 2].map(|i| r[i].clone()), "primero lo que puso la persona");
+            d.quitar_de_fila(&r[3]);
+            d.quitar_de_fila(&r[1]);
+            assert_eq!(d.que_viene(4), [4, 2, 3].map(|i| r[i].clone()), "la que no quiso no vuelve");
+            d.poner_fila(vec![r[4].clone(), r[3].clone()]);
+        }
+        let orden = avanzar(&dj, &m, &mut t, 190);
+        assert_eq!(orden[..4], [0, 4, 3, 2].map(|i| r[i].clone()));
+        assert_eq!(dj.lock().unwrap().sonaron_antes(2).last(), Some(&r[3]));
     }
 
     #[test]
