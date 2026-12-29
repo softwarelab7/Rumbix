@@ -21,17 +21,18 @@ if (!window.__TAURI__) window.DEMO = (() => {
   const de = x => bib.find(c => c.ruta === x);
   const ondas = {};
   const onda = c => ondas[c.ruta] ??= (() => {
-    const hz = 60, n = c.duracion * hz, g = 60 / c.bpm, todo = [], graves = [], semilla = c.bpm * 7 + c.num;
+    const hz = 200, n = Math.floor(c.duracion * hz), g = 60 / c.bpm, bajos = new Uint8Array(n), voces = new Uint8Array(n), brillos = new Uint8Array(n), semilla = c.bpm * 7 + c.num;
+    const bajo = [1, 0, 0, .55, 0, 0, .8, 0, .95, 0, 0, .6, 0, .4, .75, 0], az = i => { const x = Math.sin(i * 127.1 + semilla) * 43758.5; return x - Math.floor(x); };
     for (let i = 0; i < n; i++) {
-      const t = i / hz, b = t / g, sec = Math.floor(b / 32), f = b % 1, s = (b * 4) % 1;
-      const lleno = sec === 0 ? .45 : (sec + semilla) % 4 === 3 ? .5 : 1;
-      const bombo = Math.exp(-f * 6) * (lleno > .5 ? 1 : .25), hat = Math.exp(-s * 5) * .42;
-      const voz = .22 + .16 * Math.sin(b * .8 + semilla) + .1 * Math.sin(b * 2.3);
-      graves.push(Math.min(255, 235 * bombo)); todo.push(Math.min(255, 255 * Math.max(bombo * .96, hat * lleno + voz * lleno + r() * .1)));
+      const b = i / hz / g, sec = Math.floor(b / 32), lleno = sec === 0 ? .55 : (sec + semilla) % 4 === 3 ? .5 : 1, q = Math.floor(b * 4), f = b * 4 - q, s2 = Math.floor(b), clave = [2, 3, 6, 8].includes(s2 % 8);
+      bajos[i] = 235 * bajo[q % 16] * lleno * Math.exp(-f * 1.5);
+      const frase = Math.floor(b / 2), larga = b / 2 - frase; voces[i] = 220 * Math.max((.3 + .6 * az(frase)) * Math.sin(Math.PI * Math.min(1, larga * 1.15)) ** .6 * (az(frase + 9) > .25 ? 1 : .15), clave ? .85 * Math.exp(-(b - s2) * 7) : 0);
+      brillos[i] = 225 * lleno * Math.max((.35 + .55 * az(q % 16)) * Math.exp(-f * 3.2), s2 % 2 ? .95 * Math.exp(-(b - s2) * 6) : 0);
     }
+    const todo = Array.from(bajos, (x, i) => Math.max(x, voces[i]));
     const p = Math.floor(n / 500), mini = Array.from({ length: 500 }, (_, k) => Math.max(...todo.slice(k * p, k * p + p)));
     const frases = []; for (let k = 0; k * 16 * g < c.duracion; k++) frases.push([k * 16 * g, k % 2 ? .15 : .85]);
-    return { ruta: c.ruta, hz, todo, graves, golpes: Array.from({ length: Math.floor(c.duracion / g) }, (_, k) => k * g), frases, mini, duracion: c.duracion };
+    return { ruta: c.ruta, hz, bajos, voces, brillos, golpes: Array.from({ length: Math.floor(c.duracion / g) }, (_, k) => k * g), frases, mini, duracion: c.duracion };
   })();
   const A = { automatico: true, mezcla: 10, volumen: .9, rumbo: 'Mantener', anima: true, programada: false, hora: 0, minuto: 0, dura: 60, corte: 90, lista: ['demo8', 'demo9', 'demo11'] };
   const E = { rev: 1, sonando: 'demo0', siguiente: null, yaSonaron: ['demo0'], voto: null, avisos: ['Demostración sin sonido, con canciones inventadas'], progreso: [0, 0], loca: null,

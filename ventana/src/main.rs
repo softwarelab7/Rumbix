@@ -16,8 +16,20 @@ use rumbix::sugerir::{self, Rumbo};
 use serde_json::{Value, json};
 use tauri::{DragDropEvent, State, WindowEvent};
 
-/// Puntos por segundo de la onda detallada.
-const ONDA_HZ: u32 = 60;
+/// Puntos por segundo de la onda detallada. En una mezcla de una hora se usa la mitad.
+const ONDA_HZ: u32 = 200;
+
+fn base64(v: &[u8]) -> String {
+    const L: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut s = String::with_capacity(v.len().div_ceil(3) * 4);
+    for c in v.chunks(3) {
+        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        for i in 0..4 {
+            s.push(if i <= c.len() { L[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' });
+        }
+    }
+    s
+}
 
 #[derive(Clone)]
 pub struct App {
@@ -131,9 +143,10 @@ fn onda(app: State<App>, deck: usize) -> Option<Value> {
         let k = m.decks.get(deck)?;
         (k.cancion.clone()?, k.pista()?)
     };
-    let (todo, graves) = p.onda(ONDA_HZ);
+    let hz = if c.duracion > 1500.0 { ONDA_HZ / 2 } else { ONDA_HZ };
+    let [bajos, voces, brillos] = p.onda(hz).map(|v| base64(&v));
     let frases: Vec<_> = c.a.frases.iter().map(|f| (f.t, f.fuerza)).collect();
-    Some(json!({ "ruta": c.ruta, "hz": ONDA_HZ, "todo": todo, "graves": graves,
+    Some(json!({ "ruta": c.ruta, "hz": hz, "bajos": bajos, "voces": voces, "brillos": brillos,
                  "golpes": c.a.golpes, "frases": frases, "mini": c.a.onda, "duracion": c.duracion }))
 }
 

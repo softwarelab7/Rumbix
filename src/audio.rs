@@ -39,25 +39,64 @@ impl Pista {
         Ok(Self { rate, pcm })
     }
 
-    /// Onda detallada para la pantalla: (todo, graves), `por_seg` puntos por segundo.
-    pub fn onda(&self, por_seg: u32) -> (Vec<u8>, Vec<u8>) {
+    /// Onda para la pantalla, separada en lo que el oído separa: bajos, voces y brillos,
+    /// `por_seg` puntos por segundo. Cada golpe entra de una y se apaga rápido, para que se vea nítido.
+    pub fn onda(&self, por_seg: u32) -> [Vec<u8>; 3] {
+        let r = self.rate as f32;
         let paso = (self.rate / por_seg).max(1) as usize;
-        let k = 1.0 - (-std::f32::consts::TAU * 160.0 / self.rate as f32).exp();
-        let mut g = 0.0f32;
-        let puntos: Vec<(f32, f32)> = self
-            .pcm
-            .chunks(paso)
-            .map(|b| {
-                b.iter().fold((0.0f32, 0.0f32), |(t, gr), s| {
-                    let x = (s[0] as f32 + s[1] as f32) * 0.5;
-                    g += k * (x - g);
-                    (t.max(x.abs()), gr.max(g.abs()))
-                })
-            })
-            .collect();
-        let max = puntos.iter().fold(1.0f32, |m, p| m.max(p.0));
-        let a_u8 = |x: f32| (x / max * 255.0).min(255.0) as u8;
-        (puntos.iter().map(|p| a_u8(p.0)).collect(), puntos.iter().map(|p| a_u8(p.1)).collect())
+        let mut bajo = [Filtro::nuevo(200.0 / r, false); 2];
+        let mut medio = [Filtro::nuevo(200.0 / r, true), Filtro::nuevo(2500.0 / r, false)];
+        let mut brillo = [Filtro::nuevo(2500.0 / r, true); 2];
+        let cae = [0.045f32, 0.022, 0.010].map(|s| (-1.0 / (s * r)).exp());
+        let mut sigue = [0.0f32; 3];
+        let mut v: [Vec<f32>; 3] = Default::default();
+        for b in self.pcm.chunks(paso) {
+            let mut pico = [0.0f32; 3];
+            for s in b {
+                let x = (s[0] as f32 + s[1] as f32) * 0.5;
+                let y = [&mut bajo, &mut medio, &mut brillo].map(|f| f.iter_mut().fold(x, |x, f| f.pasar(x)).abs());
+                for i in 0..3 {
+                    sigue[i] = y[i].max(sigue[i] * cae[i]);
+                    pico[i] = pico[i].max(sigue[i]);
+                }
+            }
+            for i in 0..3 {
+                v[i].push(pico[i]);
+            }
+        }
+        // Cada franja llena su altura por su cuenta: los brillos son débiles, pero se oyen igual de claro.
+        // Se mide contra lo más fuerte sin contar los picos sueltos.
+        v.map(|v| {
+            let mut o = v.clone();
+            let k = ((o.len() as f32 * 0.985) as usize).min(o.len().saturating_sub(1));
+            let tope = if o.is_empty() { 1.0 } else { *o.select_nth_unstable_by(k, f32::total_cmp).1 }.max(40.0);
+            v.iter().map(|x| (x / tope * 235.0).min(255.0) as u8).collect()
+        })
+    }
+}
+
+/// Filtro de segundo orden (Butterworth). `f` es la frecuencia de corte sobre la de muestreo.
+#[derive(Clone, Copy)]
+struct Filtro {
+    b: [f32; 3],
+    a: [f32; 2],
+    z: [f32; 2],
+}
+
+impl Filtro {
+    fn nuevo(f: f32, alto: bool) -> Self {
+        let w = std::f32::consts::TAU * f.min(0.45);
+        let (cos, alfa) = (w.cos(), w.sin() / std::f32::consts::SQRT_2);
+        let m = if alto { (1.0 + cos) / 2.0 } else { (1.0 - cos) / 2.0 };
+        let n = 1.0 + alfa;
+        let b1 = if alto { -2.0 * m } else { 2.0 * m };
+        Self { b: [m / n, b1 / n, m / n], a: [-2.0 * cos / n, (1.0 - alfa) / n], z: [0.0; 2] }
+    }
+    fn pasar(&mut self, x: f32) -> f32 {
+        let y = self.b[0] * x + self.z[0];
+        self.z[0] = self.b[1] * x - self.a[0] * y + self.z[1];
+        self.z[1] = self.b[2] * x - self.a[1] * y;
+        y
     }
 }
 
@@ -166,6 +205,30 @@ fn leer_etiquetas(rev: &MetadataRevision, e: &mut Etiquetas) {
             Some(StandardTag::Artist(a)) => e.artista = Some(a.trim().to_string()),
             Some(StandardTag::Genre(g)) => e.genero = Some(g.trim().to_string()),
             _ => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn la_onda_separa_bajos_voces_y_brillos() {
+        let tono = |hz: f32, desde: f32, i: usize| {
+            let t = i as f32 / 44100.0;
+            if t >= desde && t < desde + 0.5 { (t * hz * std::f32::consts::TAU).sin() * 9000.0 } else { 0.0 }
+        };
+        let pcm = (0..44100 * 3).map(|i| [(tono(60.0, 0.0, i) + tono(800.0, 1.0, i) + tono(8000.0, 2.0, i)) as i16; 2]).collect();
+        let v = Pista { rate: 44100, pcm }.onda(200);
+        for (franja, seg) in [(0, 0.25), (1, 1.25), (2, 2.25)] {
+            let i = (seg * 200.0) as usize;
+            assert!(v[franja][i] > 200, "{franja}: {}", v[franja][i]);
+            for otra in (0..3).filter(|o| *o != franja) {
+                assert!(v[otra][i] < 40, "{otra} se cuela en {franja}: {}", v[otra][i]);
+            }
+            // El golpe empieza y termina donde es.
+            assert!(v[franja][i + 100] < 20 && v[franja][(seg * 200.0) as usize - 45] > 150);
         }
     }
 }

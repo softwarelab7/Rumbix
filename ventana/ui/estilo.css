@@ -203,6 +203,7 @@ button.car{padding:0;min-height:0;position:relative}button.car i{position:absolu
 @starting-style{#aspecto{opacity:0;transform:scale(.96)}}
 .opciones{display:grid;grid-template-columns:1fr 1fr;gap:var(--e2)}.opciones+h3{margin-top:var(--e2)}
 .opciones button{display:grid;justify-items:start;justify-content:start;text-align:left;padding:var(--e2) var(--e3);min-height:56px;background:var(--fondo);white-space:normal}
+.opciones.tres{grid-template-columns:repeat(3,1fr)}
 .opciones small{font-weight:400;font-size:var(--l1);color:var(--tenue)}
 .opciones button[aria-pressed=true]{background:var(--a);color:var(--tinta)}.opciones button[aria-pressed=true] small{color:var(--tinta)}
 #aLetra [data-v=funnel]{font-family:FunnelD}#aLetra [data-v=host]{font-family:Host}#aLetra [data-v=cartel]{font-family:Shoulders;font-size:18px}#aLetra [data-v=pico]{font-family:Anybody}

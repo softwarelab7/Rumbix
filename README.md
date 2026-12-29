@@ -45,7 +45,7 @@ así que la verificación en dos pasos de la cuenta sigue siendo indispensable.
 - La mezcla espera el comienzo de la próxima **frase** (bloque de unos 16 golpes) para que el cambio suene natural.
   Con «Mezclar ya» ves cuántos segundos faltan; tócalo otra vez para que entre de inmediato.
   Las rayitas bajo la onda marcan las frases: entre más alta, más cambia la canción ahí.
-- **Apariencia** cambia cómo se ve la pista (Polvo de luz, Barras, Relieve o Plana) y la letra. Si tu equipo va lento, usa **Plana**.
+- **Apariencia** cambia cómo se ve la pista (Bloques, Capas o Polvo; la tecla O las cambia) y la letra. Si tu equipo va lento, usa **Plana**.
 - **¿Cómo sigue la fiesta?** Más suave, Igual o Más movida: cambia cuánto pesa la energía al escoger la siguiente.
 - El **tono** sale en turquesa cuando pega con la canción que suena.
 - **Hora loca en vivo**: efectos sobre la música (subida, repetir, eco, freno, sin bajos), sonidos y audios tuyos, con teclas 1 a 0.
@@ -57,6 +57,7 @@ así que la verificación en dos pasos de la cuenta sigue siendo indispensable.
 - **Género y carátula**: salen del archivo o de la carpeta, sin internet. El género se puede corregir por artista.
 - **La noche en una línea**: cada canción es un bloque con su carátula y la hora a la que entra; más alto, más movida.
   Se arrastra una canción al puesto que uno quiera; lo demás lo escoge Rumbix. Un clic en un bloque deja ponerlo ya o quitarlo.
+- **Onda a color**: separa los bajos, las voces y los brillos de cada canción, 200 veces por segundo.
 - **La que suena** (tecla S) lleva la lista hasta la canción que está sonando.
 - **Prendió** (tecla P) y **Enfrió** (tecla E): dile a la app cómo respondió la gente a lo que suena.
   Lo recuerda de una fiesta a otra. Toca de nuevo el mismo botón para quitar el voto.

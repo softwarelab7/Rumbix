@@ -112,13 +112,13 @@ function cuadro(ahora) {
     // Frases: dónde empieza cada bloque.
     const trazo = oscura ? '#fff1db' : TINTA; g.fillStyle = trazo; const x = t => aguja + (t - d.seg) / d.vel * pps;
     for (const [t, f] of o.frases) { const px = x(t); if (px > izq - 4 && px < W + 4) { g.globalAlpha = gl3 ? .10 + .22 * f : .14 + .3 * f; g.fillRect(px - 1, y0, gl3 ? 1.5 : 2, base); } }
-    const paso = 3, dx = paso / o.hz / d.vel * pps, k0 = Math.floor((d.seg - (aguja - izq) / pps * d.vel) * o.hz / paso) - 1, n = Math.ceil((W - izq) / dx) + 3;
-    if (!gl3) for (const [datos, alfa, ancho] of [[o.todo, .42, .66], [o.graves, 1, .66]]) for (const pasado of [1, 0]) {
+    const paso = Math.max(1, Math.round(o.hz / 33)), dx = paso / o.hz / d.vel * pps, k0 = Math.floor((d.seg - (aguja - izq) / pps * d.vel) * o.hz / paso) - 1, n = Math.ceil((W - izq) / dx) + 3;
+    if (!gl3) for (const [datos, alfa, ancho] of [[o.voces, .42, .66], [o.bajos, 1, .66]]) for (const pasado of [1, 0]) {
       g.beginPath(); g.globalAlpha = alfa * (pasado ? .5 : 1);
       for (let k = k0; k < k0 + n; k++) {
         const j = k * paso; if (j < 0 || j >= datos.length) continue;
         const px = x(j / o.hz); if ((px < aguja) !== !!pasado) continue;
-        const h = Math.max(1, Math.max(datos[j], datos[j + 1] || 0, datos[j + 2] || 0) / 255 * amp);
+        const h = Math.max(1, Math.max(datos[j], datos[j + (paso >> 1)] || 0) / 255 * amp);
         g.rect(px, cy - h, dx * ancho, h * 2);
       }
       g.fill();
@@ -169,9 +169,10 @@ function tablero3d(ahora, m) {
   ESCENA.pintar({ W, H, tinta: E.loca != null ? '#1d0410' : TINTA, ...m, cruce, t: ahora / 1000, calma: calma.matches, anillo: an && { color: an.color, p: Math.min(1, (ahora - an.t) / 700) },
     decks: D.map((d, i) => {
       const y0 = i ? m.costura : 0, alto = i ? H - m.costura : m.costura, grande = (alto - m.flaco) / (m.gordo - m.flaco || 1), base = alto - 30 * Math.max(0, (grande - .5) * 2);
-      const o = d.onda?.ruta === d.ruta && alto >= 24 ? d.onda : null; let fase = 1;
-      if (o && E.decks[i].sonando && !E.pausado) { const G = o.golpes; let lo = 0, hi = G.length; while (lo < hi) { const q = (lo + hi) >> 1; G[q] <= d.seg ? lo = q + 1 : hi = q; } if (lo && lo < G.length) fase = (d.seg - G[lo - 1]) / (G[lo] - G[lo - 1]); }
-      return { onda: o, seg: d.seg, vel: d.vel || 1, pps, cy: y0 + base / 2, amp: Math.max(1, base / 2 - 9), pie: y0 + base - 5, vivo: m.vivo[i], fase, late: Math.pow(1 - fase, 3) };
+      const o = d.onda?.ruta === d.ruta && alto >= 24 ? d.onda : null; let fase = 1, golpe = 0, bps = 2;
+      if (o) { const G = o.golpes; let lo = 0, hi = G.length; while (lo < hi) { const q = (lo + hi) >> 1; G[q] <= d.seg ? lo = q + 1 : hi = q; } if (lo && lo < G.length) { fase = (d.seg - G[lo - 1]) / (G[lo] - G[lo - 1]); golpe = lo - 1 + fase; bps = 1 / (G[lo] - G[lo - 1]); } else if (G.length > 1) { bps = 1 / (G[1] - G[0]); golpe = (d.seg - G[0]) * bps; if (lo) { const u = G.length - 1; golpe = u + (d.seg - G[u]) * bps; } } }
+      const quieto = !E.decks[i].sonando || E.pausado;
+      return { onda: o, seg: d.seg, vel: d.vel || 1, pps, cy: y0 + base / 2, amp: Math.max(1, base / 2 - 9), pie: y0 + base - 5, vivo: m.vivo[i], fase, late: quieto ? 0 : Math.pow(1 - fase, 3), golpe, golpesPx: bps * (d.vel || 1) / pps };
     }) });
 }
 requestAnimationFrame(cuadro);
@@ -185,7 +186,7 @@ function pintar() {
     const d = D[i]; d.vel = m.vel;
     if (m.ruta === d.ruta) return;
     d.ruta = m.ruta; d.seg = m.seg; d.onda = null;
-    if (m.ruta) pedir('onda', { deck: i }).then(o => { if (o?.ruta === d.ruta) d.onda = o; });
+    if (m.ruta) pedir('onda', { deck: i }).then(o => { if (o?.ruta !== d.ruta) return; for (const k of ['bajos', 'voces', 'brillos']) if (typeof o[k] === 'string') o[k] = Uint8Array.from(atob(o[k]), c => c.charCodeAt(0)); d.onda = o; });
   });
   const m = E.decks[E.activo], c = porRuta.get(E.sonando), cam = (m.vel - 1) * 100, nombre = $('#titulo');
   // Cada canción conserva su color de cuando «sigue» a cuando «suena».
@@ -521,14 +522,16 @@ addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   if (k === ' ' && !e.target.matches('button,input')) { e.preventDefault(); orden('alternar'); }
   else if (/^[0-9]$/.test(k) && E?.loca != null) lanzar(FX[(+k + 9) % 10][0]);
-  else if (k === 'p') votar(true); else if (k === 'e') votar(false); else if (k === 's') irASuena(); else if (k === 'f') $('#fps').hidden = !$('#fps').hidden;
+  else if (k === 'p') votar(true); else if (k === 'e') votar(false); else if (k === 's') irASuena(); else if (k === 'o') { const v = ESCENA.MODOS; gusto.pista = v[(v.indexOf(gusto.pista) + 1) % v.length]; vestir(); guardarGusto(); }
+  else if (k === 'f') $('#fps').hidden = !$('#fps').hidden;
 });
 
 /* ---------- Apariencia ---------- */
-const gusto = { pista: 'polvo', letra: 'cartel' };
+const gusto = { pista: 'bloques', letra: 'cartel' };
 try { Object.assign(gusto, JSON.parse(localStorage.gusto3 ?? '{}')); } catch { /* primera vez, o sin almacenamiento */ }
+function guardarGusto() { try { localStorage.gusto3 = JSON.stringify(gusto); } catch { /* sin almacenamiento */ } }
 function vestir() {
-  if (gusto.pista !== 'plana' && !ESCENA.MODOS.includes(gusto.pista)) gusto.pista = 'polvo';
+  if (!ESCENA.MODOS.includes(gusto.pista)) gusto.pista = 'bloques';
   const m = ESCENA.poner(gusto.pista, $('#gl')); document.body.dataset.letra = gusto.letra;
   for (const [id, v] of [['#aPista', m ?? 'plana'], ['#aLetra', gusto.letra]]) document.querySelectorAll(id + ' button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v));
 }
@@ -537,7 +540,7 @@ $('#verAspecto').onclick = () => aspecto($('#aspecto').hidden);
 addEventListener('pointerdown', e => { if (!e.target.closest('#aspecto,#verAspecto')) aspecto(false); });
 for (const [id, k] of [['#aPista', 'pista'], ['#aLetra', 'letra']]) $(id).onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
-  gusto[k] = b.dataset.v; vestir(); try { localStorage.gusto3 = JSON.stringify(gusto); } catch { /* sin almacenamiento */ }
+  gusto[k] = b.dataset.v; vestir(); guardarGusto();
 };
 vestir();
 
