@@ -490,7 +490,7 @@ function ponerYa(ruta) {
   pideYa = null; orden('elegir', { ruta, ya: true }); filas();
 }
 function abrirMenu(ruta, x, y, bloque) {
-  const c = porRuta.get(ruta), ops = [['Poner ya', 'elegir', { ruta, ya: true }], ['Que sea la siguiente', 'elegir', { ruta, ya: false }], [E.ajustes.lista.includes(ruta) ? 'Quitar de la hora loca' : 'Agregar a la hora loca', 'loca_poner', { ruta }], ruta === E.sonando && E.ultima !== ruta ? null : E.ultima === ruta ? ['Que ya no sea la última', 'ultima', { ruta: null }] : ['Que sea la última de la noche', () => { menu.hidden = true; orden('ultima', { ruta }); if (E.cierre == null) panel('fiesta'); }]].filter(Boolean);
+  const c = porRuta.get(ruta), ops = [['Poner ya', 'elegir', { ruta, ya: true }], ['Que sea la siguiente', 'elegir', { ruta, ya: false }], ['Poner en la cola', 'a_la_cola', { ruta }], [E.ajustes.lista.includes(ruta) ? 'Quitar de la hora loca' : 'Agregar a la hora loca', 'loca_poner', { ruta }], ruta === E.sonando && E.ultima !== ruta ? null : E.ultima === ruta ? ['Que ya no sea la última', 'ultima', { ruta: null }] : ['Que sea la última de la noche', () => { menu.hidden = true; orden('ultima', { ruta }); if (E.cierre == null) panel('fiesta'); }]].filter(Boolean);
   if (bloque?.matches('.sigue,.viene')) ops.splice(0, 9, ['Poner ya', 'elegir', { ruta, ya: true }], ...(bloque.matches('.viene') ? [ops[1]] : []), [bloque.matches('.mia') || E.loca != null ? 'Quitar de la noche' : 'Que escoja otra', 'fila_quitar', { ruta }]);
   if (E.audifonos) ops.splice(1, 0, ['Escuchar en mis audífonos', () => { menu.hidden = true; oir(ruta); }]);
   if (bloque?.matches('.sigue,.viene')) return llenarMenu(ops, x, y);
@@ -673,7 +673,10 @@ function extras() {
   n.hidden = !P.length; if (n.textContent !== String(P.length)) { n.textContent = P.length; if (P.length && !calma.matches) n.animate([{ transform: 'scale(1.5)' }, { transform: 'none' }], { duration: 300, easing: SALE }); }
   const g = $('#grabando'); g.hidden = E.graba == null; if (E.graba != null) pon(g, `<i></i>${reloj(E.graba)}`);
   if (!$('#pedidos').hidden) {
-    pon($('#listaPedidos'), P.map(p => { const c = porRuta.get(p.ruta); return c ? `<div class="ped" data-id="${p.id}"><span class="car">${cara(p.ruta)}</span><span class="dos"><strong>${esc(c.titulo)}</strong><small>${esc([p.quien && `la pide ${p.quien}`, p.votos > 1 && `la quieren ${p.votos}`, c.artista].filter(Boolean).join(' · '))}</small></span><button data-si="1">Ponerla</button><button data-si="0" aria-label="No ponerla: ${esc(c.titulo)}">${icono('quita')}</button></div>` : ''; }).join('') || '<p class="tenue">Todavía nadie ha pedido. Cuando aceptes una, Rumbix la mete donde mejor pegue.</p>');
+    pon($('#listaPedidos'), P.map(p => { const c = porRuta.get(p.ruta); return c ? `<div class="ped" data-id="${p.id}"><span class="car">${cara(p.ruta)}</span><span class="dos"><strong>${esc(c.titulo)}</strong><small>${esc([p.quien && `la pide ${p.quien}`, p.votos > 1 && `la quieren ${p.votos}`, c.artista].filter(Boolean).join(' · '))}</small></span><span class="donde"><button data-si="sigue">Que siga</button><button data-si="cola">A la cola</button></span><button data-si="0" aria-label="No ponerla: ${esc(c.titulo)}">${icono('quita')}</button></div>` : ''; }).join('') || '<p class="tenue">Todavía nadie ha pedido. Cuando pidan, tú escoges si sigue de una o si va a la cola.</p>');
+    const Q = E.enCola ?? [];
+    $('#tituloCola').hidden = !Q.length; $('#tituloCola small').textContent = Q.length;
+    pon($('#laCola'), Q.map((r, i) => { const c = porRuta.get(r); return c ? `<li data-r="${esc(r)}"><b>${i + 1}</b><span class="dos"><strong>${esc(c.titulo)}</strong><small>${esc(c.artista)}</small></span><button data-m="-1" aria-label="Subir" ${i ? '' : 'disabled'}>${icono('sube')}</button><button data-m="1" aria-label="Bajar" ${i < Q.length - 1 ? '' : 'disabled'}>${icono('baja')}</button><button data-m="0" aria-label="Quitar de la cola: ${esc(c.titulo)}">${icono('quita')}</button></li>` : ''; }).join(''));
     if (P.some(p => !caras.has(p.ruta))) { urgentes.push(...P.map(p => p.ruta)); pedirCaras(); }
   }
   if (!$('#fiesta').hidden) {
@@ -688,7 +691,12 @@ function extras() {
   }
   const pv = E.previa, z = $('#previa'); z.hidden = !pv; if (pv) { pon(z.querySelector('.car'), cara(pv[0])); const t = `${porRuta.get(pv[0])?.titulo ?? ''} · ${reloj(pv[1])}`; z.querySelector('strong').textContent = t; pon($('#previaNo'), icono('quita')); }
 }
-$('#listaPedidos').onclick = e => { const b = e.target.closest('[data-si]'); if (b) orden(b.dataset.si === '1' ? 'pedido_si' : 'pedido_no', { id: +b.closest('[data-id]').dataset.id }); };
+$('#listaPedidos').onclick = e => { const b = e.target.closest('[data-si]'); if (b) orden(b.dataset.si === '0' ? 'pedido_no' : 'pedido_si', { id: +b.closest('[data-id]').dataset.id, donde: b.dataset.si }); };
+$('#laCola').onclick = e => {
+  const b = e.target.closest('[data-m]'), r = b?.closest('li').dataset.r, m = +b?.dataset.m; if (!r) return;
+  if (!m) return void orden('fila_quitar', { ruta: r });
+  const v = [...E.enCola], i = v.indexOf(r); [v[i], v[i + m]] = [v[i + m], v[i]]; orden('fila', { rutas: v });
+};
 $('#anotar').oninput = () => { const b = llano($('#anotar').value.trim()).split(/\s+/).filter(Boolean), v = b.length ? canciones.filter(c => { const t = llano(`${c.titulo} ${c.artista}`); return b.every(x => t.includes(x)); }).slice(0, 5) : [];
   pon($('#anotados'), v.map(c => `<button data-r="${esc(c.ruta)}"><span class="car">${cara(c.ruta)}</span><span class="dos"><strong>${esc(c.titulo)}</strong><small>${esc(c.artista)}${E.yaSonaron.includes(c.ruta) ? ' · ya sonó' : ''}</small></span></button>`).join('') || (b.length ? '<p class="tenue">No tienes esa canción.</p>' : '')); };
 $('#anotados').onclick = e => { const b = e.target.closest('[data-r]'); if (!b) return; pedir('orden', { que: 'pedido_anotar', a: { ruta: b.dataset.r } }).then(() => { $('#anotar').value = ''; pon($('#anotados'), ''); tic(); }, x => pon($('#anotados'), `<p class="tenue">${esc(x)}</p>`)); };

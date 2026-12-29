@@ -152,7 +152,7 @@ pub struct Dj {
     /// Lo que la persona puso en la línea de la noche, después de la siguiente.
     pub fila: Vec<String>,
     /// Las que la persona no quiso cuando Rumbix las propuso. Hoy no se vuelven a proponer.
-    saltadas: HashSet<String>,
+    pub(crate) saltadas: HashSet<String>,
     /// Último pronóstico y con qué datos se hizo, para no repetir la cuenta en cada pedido.
     pronostico: (String, Vec<String>),
     pub mezclar_ya: bool,
@@ -168,7 +168,7 @@ pub struct Dj {
     pub sin_esperar: bool,
     /// La próxima mezcla es la que abre la hora loca.
     abre_loca: bool,
-    rotas: HashSet<String>,
+    pub(crate) rotas: HashSet<String>,
     guardar_biblioteca: bool,
     pub guardar_ajustes: bool,
     /// Cambia cuando hay algo nuevo que mostrar en la biblioteca.
@@ -1518,6 +1518,34 @@ mod pruebas {
         let orden = avanzar(&dj, &m, &mut t, 190);
         assert_eq!(orden[..4], [0, 4, 3, 2].map(|i| r[i].clone()));
         assert_eq!(dj.lock().unwrap().sonaron_antes(2).last(), Some(&r[3]));
+    }
+
+    #[test]
+    fn los_pedidos_se_ponen_en_la_cola_y_suenan_en_ese_orden() {
+        let (dj, m, r) = fiesta(
+            "cola",
+            &[("a", 120.0, 5.0), ("b", 121.0, 5.0), ("c", 122.0, 5.0), ("d", 123.0, 5.0), ("e", 124.0, 5.0), ("f", 125.0, 5.0)],
+        );
+        let mut t = Local::now();
+        dj.lock().unwrap().elegir(&r[0], true);
+        avanzar(&dj, &m, &mut t, 5);
+        {
+            let mut d = dj.lock().unwrap();
+            let sigue = d.siguiente.clone().unwrap().0;
+            assert_eq!(sigue, r[1]);
+            let ids: Vec<u32> = [5, 3, 4].iter().map(|&i| d.pedir(&r[i], "", "x").unwrap()).collect();
+            d.aceptar_en(ids[0], false);
+            d.aceptar_en(ids[1], false);
+            assert_eq!(d.cola(), [r[5].clone(), r[3].clone()]);
+            assert_eq!(d.que_viene(3), [r[1].clone(), r[5].clone(), r[3].clone()], "la que ya iba a seguir no se mueve");
+            d.aceptar_en(ids[2], true);
+            assert_eq!(d.que_viene(3), [r[4].clone(), r[5].clone(), r[3].clone()]);
+            d.a_la_cola(r[5].clone());
+            assert_eq!(d.cola(), [r[4].clone(), r[3].clone(), r[5].clone()], "si ya estaba, pasa al final");
+        }
+        let orden = avanzar(&dj, &m, &mut t, 260);
+        let v: Vec<_> = orden.iter().filter(|x| [&r[4], &r[3], &r[5]].contains(x)).cloned().collect();
+        assert_eq!(v, [r[4].clone(), r[3].clone(), r[5].clone()]);
     }
 
     #[test]

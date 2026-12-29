@@ -166,7 +166,7 @@ impl Dj {
     }
 
     /// Lo que dura sonando una canción antes de que entre la otra.
-    pub(crate) fn aporta(&self, ruta: &str) -> f64 {
+    pub fn aporta(&self, ruta: &str) -> f64 {
         let corte = match (&self.loca, self.ajustes.loca.corte) {
             (Some(_), c) if c > 0 => c as f64,
             _ => f64::MAX,
@@ -277,6 +277,48 @@ impl Dj {
         v.push(ruta);
         v.extend(viene[puesto..].iter().filter(|r| fijas.contains(r) || mano.as_ref() == Some(r)).cloned());
         self.poner_fila(v);
+    }
+
+    /// La acepta donde diga la persona: de siguiente, o al final de la cola.
+    pub fn aceptar_en(&mut self, id: u32, siguiente: bool) {
+        let Some(p) = self.extra.pedidos.iter_mut().find(|p| p.id == id && p.suerte == Suerte::Espera) else { return };
+        p.suerte = Suerte::Aceptada;
+        let ruta = p.ruta.clone();
+        if siguiente {
+            self.de_siguiente(ruta);
+        } else {
+            self.a_la_cola(ruta);
+        }
+    }
+
+    /// La pone de primera y conserva el orden de lo que ya estaba en la cola.
+    pub fn de_siguiente(&mut self, ruta: String) {
+        let v = std::iter::once(ruta).chain(self.cola()).collect();
+        self.poner_fila(v);
+    }
+
+    /// La pone de última en la cola. La cola va antes de lo que escogería Rumbix;
+    /// solo espera si la que sigue ya está lista para entrar.
+    pub fn a_la_cola(&mut self, ruta: String) {
+        if self.sonando.as_ref().is_some_and(|c| c.ruta == ruta) {
+            return;
+        }
+        self.rotas.remove(&ruta);
+        self.saltadas.remove(&ruta);
+        if let Some(s) = self.siguiente.as_mut().filter(|s| s.0 == ruta) {
+            s.1 = true;
+        } else if let Some(l) = &mut self.loca {
+            l.faltan.retain(|r| *r != ruta);
+            l.faltan.push_back(ruta);
+        } else {
+            self.fila.retain(|r| *r != ruta);
+            self.fila.push(ruta);
+        }
+    }
+
+    /// Lo que la persona ha puesto en la cola, en orden.
+    pub fn cola(&self) -> Vec<String> {
+        self.siguiente.iter().filter(|s| s.1).map(|s| s.0.clone()).chain(self.fila.clone()).collect()
     }
 
     fn mejor_puesto(&self, ruta: &str, viene: &[String]) -> usize {

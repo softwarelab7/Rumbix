@@ -67,6 +67,8 @@ así que la verificación en dos pasos de la cuenta sigue siendo indispensable.
 - **Pedidos**: los invitados escanean un código, buscan en tu música y piden. Tú aceptas, también desde tu teléfono,
   y Rumbix la mete donde mejor pegue. Ellos solo ven títulos y artistas: no controlan nada ni ven tus archivos.
 - **Modo comida**: música suave y más bajita. Al salir, el volumen y la energía suben de a poquitos.
+- **Pedidos y cola**: cada pedido se pone de siguiente («Que siga») o al final de la cola («A la cola»). La cola se ve en orden en Pedidos,
+  se sube, se baja o se quita, y el invitado ve en su celular en qué puesto va y en cuántos minutos suena.
 - **Tipos de fiesta**: guarda cada una con su música, su hora loca y qué tan movida arranca.
 - **Grabar la noche** en mp3, con la lista de canciones y la hora de cada una.
 - **Sin silencios**: si se pierden los parlantes, los vuelve a buscar y sigue donde iba. Avisa qué archivos están dañados

@@ -237,6 +237,8 @@ header .rumbo button{padding:0 var(--e2)}@media(max-width:1180px){#cuenta{displa
   #aspecto,#tele{left:var(--e4)}
   button,.casilla,.can .acc button{min-height:var(--c2)}
 }
+#listaPedidos .ped{grid-template-columns:40px minmax(0,1fr) auto}#listaPedidos .donde{grid-column:2;grid-row:2;display:flex;gap:var(--e1);padding-bottom:var(--e1)}#listaPedidos .donde button{flex:1;font-size:var(--l1)}#listaPedidos [data-si=sigue]{background:var(--b);color:var(--tinta)}#listaPedidos [data-si=cola]{background:var(--a);color:var(--tinta)}
+#laCola{list-style:none}#laCola li{display:grid;grid-template-columns:20px minmax(0,1fr) auto auto auto;gap:var(--e1);align-items:center;min-height:48px}#laCola b{color:var(--a)}#laCola button{background:none;padding:0 var(--e2)}
 /* ---------- La que suena a un lado, la que sigue al otro, y la onda de la una a la otra ----------
    Todo se mide contra --ac, el alto que se cambia con la barra: las carátulas y las letras se encogen
    en proporción, las tarjetas se angostan y la onda se queda con ese espacio. */

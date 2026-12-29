@@ -105,6 +105,7 @@ fn estado_de(app: &App) -> Value {
         "yaSonaron": d.noche.sonaron.keys().collect::<Vec<_>>(),
         "viene": viene,
         "fila": d.fila,
+        "enCola": d.cola(),
         "antes": d.sonaron_antes(3),
         "pedidos": d.extra.pedidos.iter().filter(|p| p.suerte == Suerte::Espera).map(|p| json!({
             "id": p.id, "ruta": p.ruta, "quien": p.quien, "votos": p.votos.len(),
@@ -285,7 +286,18 @@ fn ordenar(app: &App, que: &str, a: Value) -> Result<(), String> {
         "pedido_anotar" => {
             d.pedir(&texto("ruta")?, a["quien"].as_str().unwrap_or_default(), "dj")?;
         }
-        "pedido_si" => d.aceptar_pedido(numero("id")? as u32),
+        "pedido_si" => match a["donde"].as_str() {
+            Some("sigue") => d.aceptar_en(numero("id")? as u32, true),
+            Some("cola") => d.aceptar_en(numero("id")? as u32, false),
+            _ => d.aceptar_pedido(numero("id")? as u32),
+        },
+        "a_la_cola" => {
+            let r = texto("ruta")?;
+            if d.buscar(&r).is_none() {
+                return Err("esa canción no está en tu música".into());
+            }
+            d.a_la_cola(r);
+        }
         "pedido_no" => d.rechazar_pedido(numero("id")? as u32),
         "perfil_guardar" => d.guardar_perfil(&texto("nombre")?),
         "perfil_usar" => d.usar_perfil(&texto("nombre")?),

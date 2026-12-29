@@ -15,7 +15,7 @@ const PUERTO: u16 = 7373;
 static CORRIENDO: AtomicBool = AtomicBool::new(false);
 
 /// Lo único que se puede hacer desde el teléfono. Nada que borre música ni toque archivos.
-const PERMITIDAS: &[&str] = &["alternar", "mezclar", "votar", "elegir", "soltar", "loca_ya", "loca_fin", "efecto", "voz", "ajuste", "pedido_si", "pedido_no"];
+const PERMITIDAS: &[&str] = &["alternar", "mezclar", "votar", "elegir", "soltar", "loca_ya", "loca_fin", "efecto", "voz", "ajuste", "pedido_si", "a_la_cola", "fila", "fila_quitar", "pedido_no"];
 const AJUSTES: &[&str] = &["volumen", "rumbo", "automatico", "anima"];
 
 fn clave_nueva() -> Option<String> {
@@ -268,10 +268,17 @@ fn invitado(app: &App, mut r: tiny_http::Request, camino: &str, busca: &str, k: 
         (Method::Get, "/p/estado") => {
             let yo = format!("{red} {}", campo("yo"));
             let e = {
-                let d = app.dj.lock().unwrap();
+                let mut d = app.dj.lock().unwrap();
+                let (viene, resta) = (d.que_viene(8), d.extra.resta);
                 let suyos: Vec<Value> = d.extra.pedidos.iter().rev().filter(|p| p.votos.contains(&yo)).take(12).filter_map(|p| {
                     let s = match p.suerte { Suerte::Espera => "espera", Suerte::Aceptada => "viene", Suerte::Sono => "sono", Suerte::No => "no" };
-                    d.buscar(&p.ruta).map(|c| ficha(c, s))
+                    let mut v = d.buscar(&p.ruta).map(|c| ficha(c, s))?;
+                    // Cuántas faltan para la suya y en cuántos segundos, más o menos.
+                    if let Some(k) = viene.iter().position(|r| *r == p.ruta).filter(|_| p.suerte == Suerte::Aceptada) {
+                        v["puesto"] = json!(k + 1);
+                        v["falta"] = json!((resta + viene[..k].iter().map(|r| d.aporta(r)).sum::<f64>()) as i64);
+                    }
+                    Some(v)
                 }).collect();
                 json!({ "suena": d.sonando.as_ref().map(|c| ficha(c, "")), "loca": d.loca.is_some(), "suyos": suyos })
             };

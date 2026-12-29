@@ -95,7 +95,10 @@ if (!window.__TAURI__) window.DEMO = (() => {
         if (pre === true) c.prende--; if (pre === false) c.enfria--; E.voto = null;
         if (pre !== a.prendio) { a.prendio ? c.prende++ : c.enfria++; E.voto = [a.ruta, a.prendio]; } E.rev++; },
       cierre: () => { if (a.hora == null) return void (tCierre = null); const h = new Date(); h.setHours(a.hora, a.minuto, 0, 0); if (h <= Date.now()) h.setDate(h.getDate() + 1); tCierre = +h; }, cierre_mas: () => tCierre += a.minutos * 6e4, ultima: () => E.ultima = a.ruta,
-      pedido_si: () => { const p = E.pedidos.find(p => p.id === a.id); E.pedidos = E.pedidos.filter(x => x !== p); const v = E.viene.filter(r => r !== p.ruta).slice(0, 5), k = Math.min(2, v.length); E.siguiente = null; mano = false; E.fila = [...v.slice(0, k), p.ruta, ...v.slice(k).filter(r => E.fila.includes(r))]; },
+      a_la_cola: () => { if (E.siguiente === a.ruta) return void (mano = true); E.fila = [...E.fila.filter(r => r !== a.ruta), a.ruta]; },
+      pedido_si: () => { const p = E.pedidos.find(p => p.id === a.id); E.pedidos = E.pedidos.filter(x => x !== p);
+        if (a.donde === 'cola') return orden('a_la_cola', { ruta: p.ruta });
+        if (a.donde === 'sigue') { const q = [p.ruta, ...(mano ? [E.siguiente] : []), ...E.fila]; E.siguiente = null; mano = false; E.fila = [...new Set(q)]; return; } const v = E.viene.filter(r => r !== p.ruta).slice(0, 5), k = Math.min(2, v.length); E.siguiente = null; mano = false; E.fila = [...v.slice(0, k), p.ruta, ...v.slice(k).filter(r => E.fila.includes(r))]; },
       pedido_no: () => E.pedidos = E.pedidos.filter(p => p.id !== a.id), pedido_anotar: () => E.pedidos.push({ id: ++nPed, ruta: a.ruta, quien: '', votos: 1 }),
       perfil_usar: () => { E.perfil = a.nombre; A.rumbo = a.nombre === 'Matrimonio' ? 'Comida' : 'Subir'; }, perfil_guardar: () => { if (!E.perfiles.includes(a.nombre)) E.perfiles.push(a.nombre); E.perfil = a.nombre; }, perfil_borrar: () => E.perfiles = E.perfiles.filter(p => p !== a.nombre), musica_quitar: () => E.musica = E.musica.filter(m => m !== a.ruta),
       fila: () => { E.siguiente = null; mano = false; E.fila = a.rutas.filter(r => r !== E.sonando); },
@@ -140,6 +143,7 @@ if (!window.__TAURI__) window.DEMO = (() => {
     E.antes = E.antes ?? ['demo3', 'demo12', 'demo14']; E.fila = E.fila ?? []; E.manual = mano; E.quedanLoca = E.loca != null ? A.lista.length : null;
     { const f = [E.siguiente, ...(E.loca != null ? A.lista.filter(r => !E.yaSonaron.includes(r)) : []), ...E.fila].filter(Boolean), v = [...new Set(f)].filter(r => r !== E.sonando && de(r)); let u = v.at(-1); while (v.length < 8) { const o = bib.filter(c => c.ruta !== E.sonando && !v.includes(c.ruta) && !E.yaSonaron.includes(c.ruta) && !E.antes.includes(c.ruta) && !E.salto?.includes(c.ruta) && !A.lista.includes(c.ruta)).map(c => puntuar(de(u ?? E.sonando), c)).sort((a, b) => b.puntos - a.puntos)[0]; if (!o) break; v.push(u = o.ruta); } E.viene = v; }
     E.cierre = tCierre && (tCierre - Date.now()) / 1000; if (tCierre && E.loca == null) { const resta = de(E.sonando).duracion - E.decks[E.activo].seg; let q = E.cierre - resta, k = 0; while (k < E.viene.length - 1 && q > 1.6 * de(E.ultima ?? E.viene[k]).duracion) q -= de(E.viene[k++]).duracion - 8; if (q <= 1.6 * de(E.ultima ?? E.viene[k]).duracion) { const u = E.ultima ?? E.viene[k]; E.viene = [...E.viene.slice(0, k).filter(r => r !== u), u]; } }
+    E.enCola = [...(mano && E.siguiente ? [E.siguiente] : []), ...E.fila];
     E.cola = E.loca != null ? A.lista.filter(r => !E.yaSonaron.includes(r)) : null;
     let falta = null;
     if (A.programada) { const h = new Date(); h.setHours(A.hora, A.minuto, 0, 0); if (h <= Date.now()) h.setDate(h.getDate() + 1); falta = (h - Date.now()) / 1000; }
