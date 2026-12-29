@@ -201,8 +201,10 @@ button.car{padding:0;min-height:0;position:relative}button.car i{position:absolu
 #cajon header button{min-height:var(--c2)}#cerrarLoca{min-width:var(--c2);padding:0}
 #cajon .ajustes{display:flex;flex-wrap:wrap;gap:0 var(--e5)}#locaBotones{margin-top:var(--e3)}
 .panel{position:fixed;z-index:10;top:56px;width:min(400px,calc(100vw - 16px));max-height:calc(100vh - 72px);overflow-y:auto;padding:var(--e4);display:grid;gap:var(--e2);background:var(--panel);border-radius:var(--r3);box-shadow:0 18px 50px #000a,0 0 0 1px var(--borde)}.panel h3:not(:first-child){margin-top:var(--e3)}
-.panel input{width:100%;min-height:var(--c1);padding:0 var(--e3);border:0;border-radius:var(--r2);background:var(--fondo);color:var(--texto);font:600 var(--l2) var(--ft),sans-serif}
+.panel input:not([type=checkbox]){width:100%;min-height:var(--c1);padding:0 var(--e3);border:0;border-radius:var(--r2);background:var(--fondo);color:var(--texto);font:600 var(--l2) var(--ft),sans-serif}
 .ped,#anotados button{display:grid;grid-template-columns:40px minmax(0,1fr) auto auto;gap:var(--e2);align-items:center;width:100%;text-align:left;justify-content:stretch;padding:var(--e1) 0;min-height:52px}#anotados button{background:none;padding:var(--e1) var(--e2)}#anotados button:hover{background:var(--alto)}.ped [data-si="1"]{background:var(--a);color:var(--tinta);font-weight:750}.ped [data-si="0"]{background:none;padding:0 var(--e2)}
+#linea.calla{visibility:hidden}#retomar{position:absolute;inset:0 calc(var(--e5) + clamp(180px,17vw,260px)) 0 0;display:flex;flex-wrap:wrap;align-content:center;align-items:center;justify-content:center;gap:var(--e3);padding:var(--e5)}#retomar .car{width:72px;height:72px}#retomar .dos{max-width:min(360px,100%)}#retomar strong{font-size:var(--l4,20px)}#retomar button{min-height:var(--c2)}
+.panel .hora{display:inline-flex;align-items:center;gap:var(--e1)}#cap{padding:0 var(--e3)}#laUltima:empty{display:none}#laUltima{grid-template-columns:40px minmax(0,1fr) auto}
 .invita{margin-top:var(--e2);padding-top:var(--e3);border-top:1px solid var(--borde)}
 .perfil{display:grid;grid-template-columns:minmax(0,1fr) auto;background:var(--alto);border-radius:var(--r2);margin-bottom:var(--e1)}.perfil button{background:none;justify-content:flex-start;overflow:hidden}.perfil button:disabled{opacity:1}.perfil.si{background:var(--a);color:var(--tinta)}.perfil.si button{color:inherit}
 #nuevoPerfil{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--e2)}#malas ul{margin:var(--e1) 0 0;padding:0;list-style:none;font-size:var(--l1);max-height:160px;overflow-y:auto}#malas li{padding:var(--e1) 0;overflow-wrap:anywhere}.mala{color:var(--tinta);background:var(--a);padding:1px var(--e1);border-radius:4px}#grabaTxt{overflow-wrap:anywhere}
@@ -262,7 +264,7 @@ header .rumbo button{padding:0 var(--e2)}@media(max-width:1180px){#cuenta{displa
 @media(max-width:759px){
   html,body{height:auto}body{display:block;overflow:visible;overflow-x:clip}
   header{flex-wrap:wrap;padding:var(--e3) var(--e4)}header h1{flex:1}header .rumbo{order:5;width:100%}#cartel{flex-wrap:wrap;padding:0 var(--e4) var(--e3)}#cartel h2{flex-basis:100%}
-  #noche{padding:var(--e2) var(--e4) var(--e3);overflow-x:auto;height:270px}#linea{flex:none;width:660px}#vacio{inset:0}
+  #noche{padding:var(--e2) var(--e4) var(--e3);overflow-x:auto;height:270px}#linea{flex:none;width:660px}#vacio,#retomar{inset:0}
   body.fiesta #mandos{grid-template-columns:1fr 1fr}main,body.fiesta main{display:block;padding:0}#ahora,body.fiesta #ahora{padding:var(--e3) var(--e4);grid-template-columns:112px minmax(0,1fr)}#escena{height:150px;margin:0}
   #pads{padding:0 var(--e4) var(--e4)}#padFx{grid-template-columns:repeat(6,1fr)}.tira button,.tira .fx{grid-column:span 2}
   #biblioteca{padding:var(--e4);border-radius:0;display:block}#lista{overflow:visible}#sugerencias{grid-template-columns:1fr}
@@ -275,3 +277,8 @@ header .rumbo button{padding:0 var(--e2)}@media(max-width:1180px){#cuenta{displa
   #grabando i{animation:none}.rumbo i,.casilla span::after,button,#menu,#aspecto{transition-property:background-color,opacity,color}#cajon,.abierto #cajon{transition:none}
   @keyframes aparece{from{opacity:0}}
 }
+#grabando i{flex:none}#cuenta{margin-right:var(--e2)}
+header h1{flex:none}
+/* Con poco ancho, lo que falta para el cierre vale más que el reloj. */
+@media (max-width:1340px){#cuenta:not(:empty)~#reloj{display:none}}
+@media (max-width:1180px){#cuenta:not(:empty)~#reloj{display:block}}

@@ -1,3 +1,4 @@
+#![recursion_limit = "256"]
 //! Ventana de Rumbix en Tauri. La pantalla (carpeta `ui`) solo pinta y manda órdenes:
 //! todo lo que decide y suena sigue en el motor de Rust.
 
@@ -110,6 +111,13 @@ fn estado_de(app: &App) -> Value {
         })).collect::<Vec<_>>(),
         "perfiles": a.perfiles.iter().map(|p| &p.nombre).collect::<Vec<_>>(),
         "perfil": a.perfil,
+        "cierre": a.cierre.map(|c| c - ahora.timestamp()),
+        "ultima": a.ultima,
+        "ultimaPuesta": d.extra.ultima_puesta,
+        "cerrada": d.extra.cerrada,
+        "retomar": d.extra.retomar.as_ref().filter(|_| d.sonando.is_none()).map(|r| json!({
+            "ruta": r.sonando, "seg": r.seg, "hace": ahora.timestamp() - r.cuando, "loca": r.loca.is_some(),
+        })),
         "musica": a.musica,
         "malas": d.extra.malas.iter().map(|(r, e)| json!([r.rsplit('/').next(), e])).collect::<Vec<_>>(),
         "audifonos": a.audifonos,
@@ -197,6 +205,18 @@ fn reducir(datos: &[u8]) -> Option<Vec<u8>> {
     Some(v)
 }
 
+/// La próxima vez que el reloj marque esa hora, hoy o mañana.
+fn proxima(hora: u32, minuto: u32) -> Result<i64, String> {
+    let ahora = Local::now();
+    let hoy = ahora.date_naive();
+    [hoy, hoy + chrono::Days::new(1)]
+        .iter()
+        .filter_map(|d| d.and_hms_opt(hora, minuto, 0)?.and_local_timezone(Local).earliest())
+        .find(|t| *t > ahora)
+        .map(|t| t.timestamp())
+        .ok_or("esa hora no existe hoy".into())
+}
+
 /// Todas las órdenes de la pantalla. Devuelve error si algo viene mal escrito.
 #[tauri::command]
 fn orden(app: State<App>, que: String, a: Value) -> Result<(), String> {
@@ -223,6 +243,32 @@ fn ordenar(app: &App, que: &str, a: Value) -> Result<(), String> {
         "fila" => {
             let v = a["rutas"].as_array().ok_or("faltan rutas")?;
             d.poner_fila(v.iter().filter_map(|r| r.as_str().map(str::to_string)).take(40).collect());
+        }
+        "retomar" => {
+            app.motor.lock().unwrap().pausado = false;
+            d.retomar_noche(Local::now());
+        }
+        "retomar_no" => d.no_retomar(),
+        "cierre" => {
+            let hora = if a["hora"].is_null() {
+                None
+            } else {
+                Some(proxima(numero("hora")?.clamp(0.0, 23.0) as u32, numero("minuto")?.clamp(0.0, 59.0) as u32)?)
+            };
+            d.poner_cierre(hora);
+        }
+        "cierre_mas" => {
+            let c = d.ajustes.cierre.ok_or("no hay hora de cierre")?;
+            d.poner_cierre(Some(c + (numero("minutos")?.clamp(5.0, 120.0) as i64) * 60));
+        }
+        "ultima" => {
+            let r = a["ruta"].as_str().map(str::to_string);
+            if r.as_ref().is_some_and(|r| d.buscar(r).is_none()) {
+                return Err("esa canción no está en tu música".into());
+            }
+            d.ajustes.ultima = r;
+            let c = d.ajustes.cierre;
+            d.poner_cierre(c);
         }
         "pedido_anotar" => {
             d.pedir(&texto("ruta")?, a["quien"].as_str().unwrap_or_default(), "dj")?;
@@ -386,6 +432,10 @@ async fn musica_de(app: State<'_, App>) -> Result<(), String> {
 /// Empieza o termina de grabar la noche. Devuelve dónde quedó el archivo al terminar.
 #[tauri::command(async)]
 fn grabar(app: State<App>) -> Result<Option<String>, String> {
+    cambiar_grabacion(&app)
+}
+
+fn cambiar_grabacion(app: &App) -> Result<Option<String>, String> {
     let suena = app.dj.lock().unwrap().sonando.as_ref().map(|c| nombre_de(c));
     // Se quita primero del motor, para que nada siga escribiendo.
     let mut g = app.grabacion.lock().unwrap();
@@ -556,8 +606,24 @@ fn acompanar(app: App) {
         let mut vela = vela::Vela::default();
         let mut anotada: Option<String> = None;
         let mut callada = 0u32;
+        let mut acabada = false;
         loop {
-            let c = app.dj.lock().unwrap().sonando.clone();
+            let (c, cerrada) = {
+                let d = app.dj.lock().unwrap();
+                (d.sonando.clone(), d.extra.cerrada)
+            };
+            // Se acabó la fiesta: la grabación termina ahí, sin horas de silencio al final.
+            if cerrada && !acabada && app.grabacion.lock().unwrap().is_some() {
+                let aviso = match cambiar_grabacion(&app) {
+                    Ok(Some(f)) => format!("La noche quedó grabada en {f}"),
+                    Ok(None) => String::new(),
+                    Err(e) => e,
+                };
+                if !aviso.is_empty() {
+                    app.dj.lock().unwrap().avisos.push(aviso);
+                }
+            }
+            acabada = cerrada;
             let suena = { let m = app.motor.lock().unwrap(); m.suena() && !m.pausado };
             // Una pausa corta no cuenta: se deja dormir a los cinco minutos de silencio.
             callada = if suena { 0 } else { callada.saturating_add(1) };

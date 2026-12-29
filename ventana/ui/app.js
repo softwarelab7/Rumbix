@@ -90,7 +90,7 @@ function cuadro(ahora) {
   const flaco = 0, gordo = H, costura = gordo * (1 - cruce), izq = -40, aguja = W * .24;
   const vivo = [1 - cruce, cruce];
 
-  const gl3 = !quieto && ESCENA.modo, oscura = !!gl3; document.body.classList.toggle('oscura', !!oscura);
+  const gl3 = ESCENA.modo, oscura = !!gl3; document.body.classList.toggle('oscura', !!oscura);
   g.clearRect(0, 0, W, H);
   const fondo = COLOR.map((c, i) => rgb(mezcla(mezcla(c, [28, 20, 54], .34), c, quieto ? 1 : vivo[i])));
   if (!gl3) { g.fillStyle = fondo[0]; g.fillRect(0, 0, W, H); }
@@ -100,18 +100,19 @@ function cuadro(ahora) {
   g.beginPath(); g.moveTo(0, H); g.lineTo(0, borde(0));
   if (ola > .3) for (let x = 0; x <= W + 12; x += 12) g.lineTo(x, borde(x)); else g.lineTo(W, costura);
   g.lineTo(W, H); g.fillStyle = fondo[1]; if (!gl3) g.fill();
-  if (gl3) tablero3d(ahora, { costura, izq, aguja, vivo, ola, gordo, flaco });
+  if (gl3) seda(ahora, aguja, vivo, quieto);
 
   miniZona = null;
   D.forEach((d, i) => {
-    const y0 = i ? costura : 0, alto = i ? H - costura : costura, grande = (alto - flaco) / (gordo - flaco || 1);
+    // Con la gráfica las dos cintas comparten la altura; sin ella, cada una tiene su franja.
+    const y0 = i && !gl3 ? costura : 0, alto = gl3 ? H : i ? H - costura : costura, grande = gl3 ? vivo[i] : (alto - flaco) / (gordo - flaco || 1);
     const o = d.onda;
-    if (!o || o.ruta !== d.ruta || alto < 24) return;
+    if (!o || o.ruta !== d.ruta || alto < 24 || gl3 && vivo[i] < .5) return;
     g.save(); g.beginPath(); g.rect(izq, y0, W - izq, alto); g.clip();
-    const conMini = Math.max(0, (grande - .5) * 2), base = alto - 30 * conMini, cy = y0 + base / 2, amp = Math.max(1, base / 2 - 9), pps = W < 700 ? 74 : 104;
+    const conMini = Math.max(0, (grande - .5) * 2), base = alto - 30 * (gl3 ? 1 : conMini), cy = y0 + base / 2, amp = Math.max(1, base / 2 - 9), pps = gl3 ? (W < 700 ? 78 : 112) : W < 700 ? 74 : 104;
     // Frases: dónde empieza cada bloque.
     const trazo = oscura ? '#fff1db' : TINTA; g.fillStyle = trazo; const x = t => aguja + (t - d.seg) / d.vel * pps;
-    for (const [t, f] of o.frases) { const px = x(t); if (px > izq - 4 && px < W + 4) { g.globalAlpha = gl3 ? .10 + .22 * f : .14 + .3 * f; g.fillRect(px - 1, y0, gl3 ? 1.5 : 2, base); } }
+    for (const [t, f] of o.frases) { const px = x(t); if (px > izq - 4 && px < W + 4) { g.globalAlpha = gl3 ? conMini * (.06 + .16 * f) : .14 + .3 * f; g.fillRect(px - 1, y0, gl3 ? 1.5 : 2, base); } }
     const paso = Math.max(1, Math.round(o.hz / 33)), dx = paso / o.hz / d.vel * pps, k0 = Math.floor((d.seg - (aguja - izq) / pps * d.vel) * o.hz / paso) - 1, n = Math.ceil((W - izq) / dx) + 3;
     if (!gl3) for (const [datos, alfa, ancho] of [[o.voces, .42, .66], [o.bajos, 1, .66]]) for (const pasado of [1, 0]) {
       g.beginPath(); g.globalAlpha = alfa * (pasado ? .5 : 1);
@@ -163,16 +164,18 @@ function cuadro(ahora) {
     g.globalAlpha = (1 - p) * .8; g.strokeStyle = a.color; g.lineWidth = 26 * (1 - p) + 2; g.beginPath(); g.arc(aguja, cy, 20 + e * W * .5, 0, 7); g.stroke(); g.globalAlpha = 1;
   }
 }
-/** Le pasa a la gráfica lo que necesita de cada deck. */
-function tablero3d(ahora, m) {
-  const pps = W < 700 ? 74 : 104, an = anillos.at(-1);
-  ESCENA.pintar({ W, H, tinta: E.loca != null ? '#1d0410' : TINTA, ...m, cruce, t: ahora / 1000, calma: calma.matches, anillo: an && { color: an.color, p: Math.min(1, (ahora - an.t) / 700) },
+/** Le pasa a la onda lo que necesita de cada deck. */
+/** Sin música, la cinta descansa. */
+const REPOSO = { ruta: null, hz: 200, bajos: new Uint8Array(4), voces: new Uint8Array(4), brillos: new Uint8Array(4) };
+function seda(ahora, aguja, vivo, reposo) {
+  const pps = W < 700 ? 78 : 112, an = anillos.at(-1), suave = x => x * x * (3 - 2 * x);
+  ESCENA.pintar({ W, H, aguja, baja: 30, t: calma.matches ? 0 : ahora / 1000, fondo: E.loca != null ? '#1d0410' : TINTA, anillo: an && { color: an.color, p: Math.min(1, (ahora - an.t) / 700) },
     decks: D.map((d, i) => {
-      const y0 = i ? m.costura : 0, alto = i ? H - m.costura : m.costura, grande = (alto - m.flaco) / (m.gordo - m.flaco || 1), base = alto - 30 * Math.max(0, (grande - .5) * 2);
-      const o = d.onda?.ruta === d.ruta && alto >= 24 ? d.onda : null; let fase = 1, golpe = 0, bps = 2;
-      if (o) { const G = o.golpes; let lo = 0, hi = G.length; while (lo < hi) { const q = (lo + hi) >> 1; G[q] <= d.seg ? lo = q + 1 : hi = q; } if (lo && lo < G.length) { fase = (d.seg - G[lo - 1]) / (G[lo] - G[lo - 1]); golpe = lo - 1 + fase; bps = 1 / (G[lo] - G[lo - 1]); } else if (G.length > 1) { bps = 1 / (G[1] - G[0]); golpe = (d.seg - G[0]) * bps; if (lo) { const u = G.length - 1; golpe = u + (d.seg - G[u]) * bps; } } }
-      const quieto = !E.decks[i].sonando || E.pausado;
-      return { onda: o, seg: d.seg, vel: d.vel || 1, pps, cy: y0 + base / 2, amp: Math.max(1, base / 2 - 9), pie: y0 + base - 5, vivo: m.vivo[i], fase, late: quieto ? 0 : Math.pow(1 - fase, 3), golpe, golpesPx: bps * (d.vel || 1) / pps };
+      if (reposo) return { onda: REPOSO, seg: 0, vel: 1, pps, presente: 1 - i, late: 0, golpe: 0, golpesPx: .012 };
+      const o = d.onda?.ruta === d.ruta ? d.onda : null, G = o?.golpes ?? []; let golpe = 0, bps = 2;
+      if (G.length > 1) { let lo = 0, hi = G.length; while (lo < hi) { const q = (lo + hi) >> 1; G[q] <= d.seg ? lo = q + 1 : hi = q; } const k = Math.max(1, Math.min(G.length - 1, lo)); bps = 1 / (G[k] - G[k - 1]); golpe = k - 1 + (d.seg - G[k - 1]) * bps; }
+      const f = golpe - Math.floor(golpe), quieto = !E.decks[i].sonando || E.pausado || calma.matches || !G.length;
+      return { onda: o, seg: d.seg, vel: d.vel || 1, pps, presente: suave(Math.max(0, Math.min(1, vivo[i]))), late: quieto ? 0 : Math.exp(-f * 4.5) * Math.min(1, f * 14), golpe, golpesPx: bps * (d.vel || 1) / pps };
     }) });
 }
 requestAnimationFrame(cuadro);
@@ -195,13 +198,13 @@ function pintar() {
   pon($('#datos'), c ? `<span class="quien">${esc([c.artista, c.genero].filter(Boolean).join(' · ')) || '&nbsp;'}</span><br><b>${(c.bpm * m.vel).toFixed(0)}</b> BPM${Math.abs(cam) > .05 ? ` (${cam > 0 ? '+' : ''}${cam.toFixed(1)} %)` : ''} · ${esc(c.camelot)} · <b>−${reloj(c.duracion - m.seg)}</b>` : '');
   pon($('#caraAhora'), c ? cara(c.ruta) : '');
   pon($('#irSuena'), icono('mira') + 'La que suena'); $('#irSuena').disabled = !arrancada;
-  const v = $('#vacio'); v.style.opacity = E.decks.some(d => d.ruta) ? 0 : 1;
+  const v = $('#vacio'); v.style.opacity = E.decks.some(d => d.ruta) || E.retomar ? 0 : 1; ofrecer();
   v.textContent = vacia ? (E.progreso[1] ? 'Escuchando tu música…' : 'Arrastra aquí tu carpeta de música') : 'Todo listo. Dale Empezar.';
 
   const play = $('#play'); play.disabled = vacia;
-  pon(play, !arrancada ? icono('play') + 'Empezar' : E.pausado ? icono('play') + 'Seguir' : icono('pausa') + 'Pausar');
+  pon(play, E.cerrada ? icono('play') + 'Una más' : !arrancada ? icono('play') + 'Empezar' : E.pausado ? icono('play') + 'Seguir' : icono('pausa') + 'Pausar');
   const mz = $('#mezclar'), ped = E.mezclarYa && E.cita?.pedida;
-  mz.disabled = !arrancada || E.mezclando || E.pausado || (E.mezclarYa && !ped);
+  mz.disabled = !arrancada || E.mezclando || E.pausado || (E.mezclarYa && !ped) || E.ultimaPuesta === E.sonando && !E.siguiente;
   mz.classList.toggle('espera', !!ped);
   mz.title = 'Espera el comienzo de la próxima frase. Toca otra vez para que entre de inmediato.';
   if (ped) { mz.total = Math.max(mz.total || 0, E.cita.falta); mz.firstChild.style.transform = `scaleX(${1 - E.cita.falta / (mz.total || 1)})`; } else mz.total = 0;
@@ -219,7 +222,7 @@ function pintar() {
   av.textContent = E.sinParlantes ? 'Se perdió el sonido. Estoy buscando los parlantes…' : to ? `Analizando ${Math.min(he + 1, to)} de ${to}` : E.avisos.length ? E.avisos.at(-1) + (E.avisos.length > 1 ? `  (+${E.avisos.length - 1})` : '') : '';
   av.title = to ? '' : E.avisos.join('\n');
   const f = E.proximaLoca;
-  $('#cuenta').textContent = E.loca != null ? `Hora loca: quedan ${Math.ceil(E.loca / 60)} min` : f != null ? `Hora loca en ${f >= 3600 ? `${Math.floor(f / 3600)} h ${Math.floor(f % 3600 / 60)} min` : reloj(f)}` : '';
+  $('#cuenta').textContent = E.cerrada ? 'Se acabó la fiesta' : E.ultimaPuesta && E.ultimaPuesta === E.sonando ? 'Esta es la última' : E.loca == null && E.cierre != null && E.cierre < 2400 ? `Se acaba en ${enPalabras(Math.max(0, E.cierre))}` : E.loca != null ? `Hora loca: quedan ${Math.ceil(E.loca / 60)} min` : f != null ? `Hora loca en ${f >= 3600 ? `${Math.floor(f / 3600)} h ${Math.floor(f % 3600 / 60)} min` : reloj(f)}` : '';
   $('#reloj').textContent = new Date().toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' });
 
   urgentes = [E.sonando, ...E.viene, ...E.sugerencias.map(s => s.ruta), ...E.antes].filter(r => porRuta.has(r)); noche();
@@ -246,9 +249,11 @@ function noche() {
   E.viene.forEach((r, i) => {
     const c = porRuta.get(r); if (!c || t > tope || i > (on ? 5 : 4)) return;
     const mia = manual.has(r) || !i && E.manual;
-    v.push({ r, k: i ? 'viene' : 'sigue', mia, w: i ? 1.15 : 1.7, e: i ? hora(t) : cita != null ? `Entra en ${reloj(cita)}` : `Sigue en ${reloj(resta)}`, tip: mia ? 'La pusiste tú' : 'La escogió Rumbix' });
+    v.push({ r, t, k: i ? 'viene' : 'sigue', mia, w: i ? 1.15 : 1.7, e: i ? hora(t) : cita != null ? `Entra en ${reloj(cita)}` : `Sigue en ${reloj(resta)}`, tip: mia ? 'La pusiste tú' : 'La escogió Rumbix' });
     t += Math.min(corte, c.duracion - E.ajustes.mezcla) * 1000;
   });
+  // La despedida: la última de la fila, cuando con ella ya se llega a la hora.
+  const u = v.at(-1); if (!on && u && /sigue|viene/.test(u.k) && (u.r === E.ultimaPuesta || E.cierre != null && u.r === E.viene.at(-1) && Date.now() + E.cierre * 1000 - u.t < 1700 * porRuta.get(u.r).duracion)) { u.e = u.k === 'viene' ? `Última · ${u.e}` : 'La última'; u.tip = 'Con esta se acaba la fiesta'; }
   const antes = new Map([...linea.children].map(b => [b.dataset.r, b.offsetLeft]));
   const nueva = pon(linea, v.map(x => { const c = porRuta.get(x.r); if (!c) return ''; return `<button class="bloque ${x.k}${x.mia ? ' mia' : ''}" data-r="${esc(x.r)}" style="--w:${x.w};--h:${Math.round(56 + Math.max(0, Math.min(10, c.energia) - 2) * 5.5)}%" title="${esc([c.titulo, c.artista, `${Math.round(c.bpm)} BPM`, x.tip].filter(Boolean).join(' · '))}"><span class="e"></span><span class="car">${cara(x.r)}</span><strong>${esc(c.titulo)}</strong></button>`; }).join(''));
   [...linea.querySelectorAll('.e')].forEach((e, i) => { const n = v.filter(x => porRuta.has(x.r))[i]?.e ?? ''; if (e.textContent !== n) e.textContent = n; });
@@ -440,7 +445,7 @@ function ponerYa(ruta) {
   pideYa = null; orden('elegir', { ruta, ya: true }); filas();
 }
 function abrirMenu(ruta, x, y, bloque) {
-  const c = porRuta.get(ruta), ops = [['Poner ya', 'elegir', { ruta, ya: true }], ['Que sea la siguiente', 'elegir', { ruta, ya: false }], [E.ajustes.lista.includes(ruta) ? 'Quitar de la hora loca' : 'Agregar a la hora loca', 'loca_poner', { ruta }]];
+  const c = porRuta.get(ruta), ops = [['Poner ya', 'elegir', { ruta, ya: true }], ['Que sea la siguiente', 'elegir', { ruta, ya: false }], [E.ajustes.lista.includes(ruta) ? 'Quitar de la hora loca' : 'Agregar a la hora loca', 'loca_poner', { ruta }], ruta === E.sonando && E.ultima !== ruta ? null : E.ultima === ruta ? ['Que ya no sea la última', 'ultima', { ruta: null }] : ['Que sea la última de la noche', () => { menu.hidden = true; orden('ultima', { ruta }); if (E.cierre == null) panel('fiesta'); }]].filter(Boolean);
   if (bloque?.matches('.sigue,.viene')) ops.splice(0, 9, ['Poner ya', 'elegir', { ruta, ya: true }], ...(bloque.matches('.viene') ? [ops[1]] : []), [bloque.matches('.mia') || E.loca != null ? 'Quitar de la noche' : 'Que escoja otra', 'fila_quitar', { ruta }]);
   if (E.audifonos) ops.splice(1, 0, ['Escuchar en mis audífonos', () => { menu.hidden = true; oir(ruta); }]);
   if (bloque?.matches('.sigue,.viene')) return llenarMenu(ops, x, y);
@@ -523,26 +528,25 @@ addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   if (k === ' ' && !e.target.matches('button,input')) { e.preventDefault(); orden('alternar'); }
   else if (/^[0-9]$/.test(k) && E?.loca != null) lanzar(FX[(+k + 9) % 10][0]);
-  else if (k === 'p') votar(true); else if (k === 'e') votar(false); else if (k === 's') irASuena(); else if (k === 'o') { const v = ESCENA.MODOS; gusto.pista = v[(v.indexOf(gusto.pista) + 1) % v.length]; vestir(); guardarGusto(); }
+  else if (k === 'p') votar(true); else if (k === 'e') votar(false); else if (k === 's') irASuena();
   else if (k === 'f') $('#fps').hidden = !$('#fps').hidden;
 });
 
 /* ---------- Apariencia ---------- */
-const gusto = { pista: 'bloques', letra: 'cartel' };
+const gusto = { letra: 'cartel' };
 try { Object.assign(gusto, JSON.parse(localStorage.gusto3 ?? '{}')); } catch { /* primera vez, o sin almacenamiento */ }
 function guardarGusto() { try { localStorage.gusto3 = JSON.stringify(gusto); } catch { /* sin almacenamiento */ } }
 function vestir() {
-  if (!ESCENA.MODOS.includes(gusto.pista)) gusto.pista = 'bloques';
-  const m = ESCENA.poner(gusto.pista, $('#gl')); document.body.dataset.letra = gusto.letra;
-  for (const [id, v] of [['#aPista', m ?? 'plana'], ['#aLetra', gusto.letra]]) document.querySelectorAll(id + ' button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v));
+  document.body.dataset.letra = gusto.letra;
+  document.querySelectorAll('#aLetra button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === gusto.letra));
 }
 function aspecto(si) { $('#aspecto').hidden = !si; }
 addEventListener('pointerdown', e => { if (!e.target.closest('#aspecto')) aspecto(false); });
-for (const [id, k] of [['#aPista', 'pista'], ['#aLetra', 'letra']]) $(id).onclick = e => {
+$('#aLetra').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
-  gusto[k] = b.dataset.v; vestir(); guardarGusto();
+  gusto.letra = b.dataset.v; vestir(); guardarGusto();
 };
-vestir();
+vestir(); ESCENA.poner($('#gl'));
 
 /* ---------- Versión nueva: un toque actualiza, cierra y vuelve a abrir ---------- */
 const nueva = { v: null, estado: '', vista: 0 };
@@ -617,6 +621,7 @@ function extras() {
   if (!$('#fiesta').hidden) {
     pon($('#perfiles'), (E.perfiles ?? []).map(p => `<div class="perfil${p === E.perfil ? ' si' : ''}" data-p="${esc(p)}"><button data-q="usar" aria-pressed="${p === E.perfil}">${esc(p)}</button><button data-q="borra" aria-label="Borrar ${esc(p)}">${seguroBorrar === p ? '¿Borrar?' : icono('quita')}</button></div>`).join(''));
     const mu = E.musica ?? []; pon($('#musica'), (mu.length ? mu.map(m => `<div class="perfil si" title="${esc(m)}"><button disabled>${esc(ruta2(m))}</button><button data-m="${esc(m)}" aria-label="Quitar ${esc(ruta2(m))}">${icono('quita')}</button></div>`).join('') : '<p class="tenue">Rumbix escoge de toda tu música.</p>') + `<button data-mas>${mu.length ? 'Agregar otra carpeta' : 'Solo de una carpeta'}</button>`);
+    cierre();
     $('#grabar').textContent = E.graba != null ? `Terminar y guardar (${reloj(E.graba)})` : 'Empezar a grabar'; $('#grabar').classList.toggle('loca', E.graba != null);
     $('#grabaTxt').textContent = E.graba != null ? 'Se está guardando en mp3, con la lista de canciones y la hora de cada una.' : grabado || 'Guarda la mezcla en un mp3 en tu carpeta de Música.';
     $('#orejas').hidden = tarjetas.length < 2; if (tarjetas.length > 1) elige($('#tarjeta'), E.audifonos ?? '', tarjetas.find(t => t[0] === E.audifonos)?.[1] ?? 'Escoge dónde están');
@@ -637,6 +642,32 @@ $('#grabar').onclick = () => pedir('grabar').then(a => { if (a) grabado = `Qued�
 $('#tarjeta').onclick = e => { const b = e.currentTarget, k = b.getBoundingClientRect(); llenarMenu(tarjetas.map(([id, n]) => [n, () => { menu.hidden = true; ajuste('audifonos', id); }, null, id === E.audifonos]), k.left, k.bottom + 4, 1, b); };
 const oir = (ruta, x = {}) => pedir('previa', { ruta, ...x }).then(tic, e => { $('#aviso').textContent = e; });
 $('#previa').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.s) oir(null, { salto: +b.dataset.s }); else { if (b.id === 'previaSig') orden('elegir', { ruta: E.previa[0], ya: false }); oir(null); } };
+
+/* ---------- El cierre, y retomar la noche ---------- */
+/** La hora escogida; mientras no haya, propone la hora en punto dentro de unas tres horas. */
+let horaCierre = new Date(Date.now() + 3 * 3600e3).getHours() * 60;
+function cierre() {
+  const si = E.cierre != null; if (si) { const t = new Date(Date.now() + E.cierre * 1000 + 500); horaCierre = t.getHours() * 60 + t.getMinutes(); }
+  const h = Math.floor(horaCierre / 60), m = horaCierre % 60, u = porRuta.get(E.ultima); $('#cierra').checked = si;
+  elige($('#ch'), h % 12, h % 12 || 12); elige($('#cm'), m, String(m).padStart(2, '0')); elige($('#cap'), h >= 12 ? 12 : 0, h >= 12 ? 'p. m.' : 'a. m.');
+  $('#cierreMas').hidden = !si;
+  $('#cierreTxt').textContent = !si ? (u ? 'Falta la hora: marca a qué hora se acaba.' : 'La energía baja al final y Rumbix se despide con una canción completa.') : `Faltan ${enPalabras(Math.max(0, E.cierre))}. Los últimos 40 minutos van bajando de a poquitos.${u ? '' : ' La última la escoge Rumbix; para escogerla tú, usa el menú de la canción.'}`;
+  pon($('#laUltima'), u ? `<span class="car">${cara(u.ruta)}</span><span class="dos"><strong>${esc(u.titulo)}</strong><small>La última de la noche</small></span><button data-si="0" aria-label="Que no sea la última">${icono('quita')}</button>` : '');
+  if (u && !caras.has(u.ruta)) { urgentes.push(u.ruta); pedirCaras(); }
+}
+const ponerCierre = min => { horaCierre = min; orden('cierre', { hora: Math.floor(min / 60), minuto: min % 60 }); };
+$('#cierra').onchange = e => e.target.checked ? ponerCierre(horaCierre) : orden('cierre', { hora: null });
+abrirSel('ch', HORAS, 4, x => ponerCierre((x + $('#cap').value) * 60 + horaCierre % 60)); abrirSel('cm', MINUTOS, 4, x => ponerCierre(horaCierre - horaCierre % 60 + x));
+$('#cap').onclick = () => ponerCierre((horaCierre + 720) % 1440); $('#cierreMas').onclick = () => orden('cierre_mas', { minutos: 30 });
+$('#laUltima').onclick = e => { if (e.target.closest('button')) orden('ultima', { ruta: null }); };
+/** Se fue la luz o se cerró la app a media fiesta: ofrece seguir. */
+function ofrecer() {
+  const r = E.retomar, c = r && porRuta.get(r.ruta); $('#retomar').hidden = !c; linea.classList.toggle('calla', !!c); if (!c) return;
+  pon($('#retomar .car'), cara(c.ruta)); $('#retomar strong').textContent = 'La noche quedó a medias';
+  $('#retomar small').textContent = `Iba en ${c.titulo}, ${r.hace < 90 ? 'hace un momento' : `hace ${enPalabras(r.hace)}`}${r.loca ? ', en plena hora loca' : ''}.`;
+  if (!caras.has(c.ruta)) { urgentes.push(c.ruta); pedirCaras(); }
+}
+$('#retomarSi').onclick = () => orden('retomar'); $('#retomarNo').onclick = () => orden('retomar_no');
 const buscarTarjetas = () => pedir('salidas').then(v => { tarjetas = v ?? []; }, () => {}); buscarTarjetas(); $('#verFiesta').addEventListener('click', buscarTarjetas);
 
 /* Código de los invitados */

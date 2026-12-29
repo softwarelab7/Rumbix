@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::analisis::{self, Cancion};
 use crate::audio::{EXTENSIONES, Pista};
-use crate::fiesta::{self, Extra, Perfil};
+use crate::fiesta::{self, Extra, Perfil, Retomar};
 use crate::grabar;
 use crate::motor::{CORTE_RAPIDO, Motor};
 use crate::sugerir::{self, Pista as Votos, Rumbo, Sugerencia};
@@ -47,6 +47,9 @@ pub struct Ajustes {
     pub musica: Vec<String>,
     /// Tarjeta donde están los audífonos.
     pub audifonos: Option<String>,
+    /// Hora de acabar la fiesta, y la canción escogida para despedirla.
+    pub cierre: Option<i64>,
+    pub ultima: Option<String>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -96,6 +99,8 @@ impl Default for Ajustes {
             perfil: String::new(),
             musica: vec![],
             audifonos: None,
+            cierre: None,
+            ultima: None,
         }
     }
 }
@@ -170,7 +175,7 @@ pub struct Dj {
     pub revision: u64,
 }
 
-fn carpeta_datos() -> PathBuf {
+pub(crate) fn carpeta_datos() -> PathBuf {
     std::env::var_os("RUMBIX_DATOS")
         .map(PathBuf::from)
         .or_else(|| dirs::data_dir().map(|d| d.join("rumbix")))
@@ -187,7 +192,10 @@ fn escribir(archivo: &str, texto: &str) -> std::io::Result<()> {
     let dir = carpeta_datos();
     std::fs::create_dir_all(&dir)?;
     let tmp = dir.join(format!("{archivo}.tmp"));
-    std::fs::write(&tmp, texto)?;
+    // Se espera a que llegue al disco: si se va la luz, queda lo viejo o lo nuevo, nunca un archivo vacío.
+    let mut f = std::fs::File::create(&tmp)?;
+    std::io::Write::write_all(&mut f, texto.as_bytes())?;
+    f.sync_all()?;
     std::fs::rename(tmp, dir.join(archivo))
 }
 
@@ -239,6 +247,13 @@ impl Dj {
             guardar_ajustes: false,
             revision: 0,
         };
+        let ya = Local::now().timestamp();
+        dj.extra.ahora = ya;
+        dj.extra.retomar = leer::<Retomar>("retomar.json").filter(|r| ya - r.cuando < OTRA_FIESTA && dj.buscar(&r.sonando).is_some());
+        // Una hora de cierre de otra noche ya no cuenta.
+        if dj.ajustes.cierre.is_some_and(|c| c < ya) {
+            dj.ajustes.cierre = None;
+        }
         dj.reprogramar();
         dj
     }
@@ -309,7 +324,7 @@ impl Dj {
     pub fn que_viene(&mut self, n: usize) -> Vec<String> {
         let Some(actual) = self.sonando.clone() else { return vec![] };
         let clave = format!(
-            "{n} {} {:?} {:?} {:?} {:?} {} {} {} {:?}",
+            "{n} {} {:?} {:?} {:?} {:?} {} {} {} {:?} {:?}",
             actual.ruta,
             self.siguiente,
             self.fila,
@@ -318,7 +333,8 @@ impl Dj {
             self.noche.sonaron.len(),
             self.revision,
             self.ajustes.automatico,
-            (self.saltadas.len(), &self.ajustes.musica)
+            (self.saltadas.len(), &self.ajustes.musica),
+            self.falta_cierre().map(|f| (((f - self.extra.resta) / 20.0) as i64, &self.ajustes.ultima, &self.extra.ultima_puesta))
         );
         if self.pronostico.0 == clave {
             return self.pronostico.1.clone();
@@ -332,13 +348,15 @@ impl Dj {
         }
         let reservadas: HashSet<&String> =
             if self.loca.is_none() { self.ajustes.loca.lista.iter().collect() } else { HashSet::new() };
+        // Con hora de cierre: cuánto queda después de las que ya están puestas.
+        let falta = |v: &[String]| self.falta_cierre().map(|f| f - self.extra.resta - v.iter().map(|r| self.aporta(r)).sum::<f64>());
         while v.len() < n && (self.ajustes.automatico || self.loca.is_some()) {
             let ultima = v.last().and_then(|r| self.buscar(r)).unwrap_or(&actual);
             let ya: Vec<&Cancion> = v.iter().filter_map(|r| self.buscar(r)).map(|c| c.as_ref()).chain([actual.as_ref()]).collect();
             let otra = sugerir::sugerir(
                 ultima,
                 self.biblioteca.iter().map(|c| c.as_ref()).filter(|c| c.falla.is_none() && !ya.iter().any(|y| sugerir::misma(y, c))),
-                self.rumbo(),
+                if falta(&v).is_some_and(|f| f < 2400.0) && self.loca.is_none() && self.ajustes.rumbo != Rumbo::Comida { Rumbo::Calmar } else { self.rumbo() },
                 |r| {
                     !self.rotas.contains(r)
                         && !self.noche.sonaron.contains_key(r)
@@ -352,6 +370,16 @@ impl Dj {
             );
             let Some(s) = otra.into_iter().next() else { break };
             v.push(s.ruta);
+        }
+        if Some(&actual.ruta) == self.extra.ultima_puesta.as_ref() {
+            v.truncate(self.siguiente.iter().filter(|s| s.1).count());
+        } else if self.ajustes.cierre.is_some()
+            && let Some(i) = (0..v.len()).find(|&i| falta(&v[..i]).is_some_and(|f| self.toca_cerrar(f, &v[i])))
+        {
+            let ultima = self.ajustes.ultima.clone().filter(|u| self.buscar(u).is_some() && *u != actual.ruta).unwrap_or(v[i].clone());
+            v.truncate(i);
+            v.retain(|r| *r != ultima);
+            v.push(ultima);
         }
         self.pronostico = (clave, v.clone());
         v
@@ -369,6 +397,15 @@ impl Dj {
 
     /// El botón de empezar, pausar y seguir.
     pub fn alternar(&mut self, motor: &Mutex<Motor>, pausado: bool) {
+        if self.extra.cerrada {
+            // ¡Una más! Después del cierre, vuelve a arrancar.
+            self.extra.cerrada = false;
+            self.extra.ultima_puesta = None;
+            self.mezclar_ya = true;
+            motor.lock().unwrap().pausado = false;
+            self.recalcular();
+            return self.decidir();
+        }
         if self.sonando.is_some() {
             motor.lock().unwrap().pausado = !pausado;
             return;
@@ -650,6 +687,7 @@ impl Dj {
     pub fn rumbo(&self) -> Rumbo {
         match self.ajustes.rumbo {
             _ if self.loca.is_some() => Rumbo::Tope,
+            Rumbo::Mantener | Rumbo::Subir if self.va_bajando() => Rumbo::Calmar,
             Rumbo::Mantener if self.extra.subiendo > 0 => Rumbo::Subir,
             r => r,
         }
@@ -710,6 +748,35 @@ impl Dj {
         if let Some((_, true)) = self.siguiente {
             return;
         }
+        if let Some(c) = &self.sonando {
+            // Suena la de despedida: no viene nada más, a menos que la persona ponga otra.
+            if self.extra.cerrada || Some(&c.ruta) == self.extra.ultima_puesta.as_ref() {
+                self.siguiente = None;
+                return;
+            }
+            if let Some(f) = self.falta_cierre() {
+                if self.siguiente.as_ref().is_some_and(|s| Some(&s.0) == self.extra.ultima_puesta.as_ref()) {
+                    return;
+                }
+                let quedan = f - self.extra.resta;
+                let mejor = self.sugerencias.first().map(|s| s.ruta.clone());
+                let elegida = self.ajustes.ultima.clone().filter(|u| self.buscar(u).is_some() && !self.rotas.contains(u) && *u != c.ruta);
+                if self.extra.resta > 0.0
+                    && let Some(cual) = elegida.clone().or(mejor)
+                    && self.toca_cerrar(quedan, &cual)
+                {
+                    // Si ya casi es la hora y nadie escogió despedida, la que suena es la última.
+                    if elegida.is_none() && quedan < 60.0 {
+                        self.extra.ultima_puesta = Some(c.ruta.clone());
+                        self.siguiente = None;
+                        return;
+                    }
+                    self.extra.ultima_puesta = Some(cual.clone());
+                    self.siguiente = Some((cual, false));
+                    return;
+                }
+            }
+        }
         if let Some(l) = &mut self.loca {
             while l.faltan.front().is_some_and(|r| self.rotas.contains(r)) {
                 l.faltan.pop_front();
@@ -759,8 +826,14 @@ impl Dj {
 }
 
 pub fn guardar(dj: &Mutex<Dj>) {
-    let (b, a, p, n) = {
+    let (b, a, p, n, foto) = {
         let mut d = dj.lock().unwrap();
+        // Cada pocos segundos se anota por dónde va la noche.
+        let toca = (d.extra.ahora - d.extra.guardado).abs() >= 5;
+        let foto = if toca && !d.extra.cerrada { d.foto() } else { None };
+        if foto.is_some() {
+            d.extra.guardado = d.extra.ahora;
+        }
         let b = d.guardar_biblioteca.then(|| d.biblioteca.clone());
         let a = d.guardar_ajustes.then(|| d.ajustes.clone());
         let p = d.guardar_pista.then(|| d.pista.clone());
@@ -769,7 +842,7 @@ pub fn guardar(dj: &Mutex<Dj>) {
         d.guardar_pista = false;
         d.guardar_biblioteca = false;
         d.guardar_ajustes = false;
-        (b, a, p, n)
+        (b, a, p, n, foto)
     };
     let mut errores = vec![];
     if let Some(b) = b {
@@ -785,6 +858,9 @@ pub fn guardar(dj: &Mutex<Dj>) {
     if let Some(n) = n {
         errores.extend(escribir("noche.json", &serde_json::to_string(&n).unwrap()).err());
     }
+    if let Some(f) = foto {
+        errores.extend(escribir("retomar.json", &serde_json::to_string(&f).unwrap()).err());
+    }
     for e in errores {
         dj.lock().unwrap().avisos.push(format!("No pude guardar los datos: {e}"));
     }
@@ -794,6 +870,23 @@ pub fn guardar(dj: &Mutex<Dj>) {
 pub fn paso(dj: &Mutex<Dj>, motor: &Mutex<Motor>, ahora: DateTime<Local>) {
     let por_cargar = {
         let mut d = dj.lock().unwrap();
+        {
+            let m = motor.lock().unwrap();
+            let k = &m.decks[m.activo];
+            let fin = k.cancion.as_ref().map_or(0.0, |c| c.a.fin as f64);
+            d.extra.ahora = ahora.timestamp();
+            d.extra.seg = k.segundos();
+            d.extra.resta = if m.suena() { ((fin - k.segundos()) / k.velocidad.max(0.5)).max(0.0) } else { 0.0 };
+            // Terminó la última: la fiesta se acabó.
+            let ultima = d.sonando.as_ref().is_some_and(|c| Some(&c.ruta) == d.extra.ultima_puesta.as_ref());
+            if ultima && !m.suena() && !d.extra.cerrada {
+                d.extra.cerrada = true;
+                d.ajustes.cierre = None;
+                d.ajustes.ultima = None;
+                d.guardar_ajustes = true;
+                let _ = std::fs::remove_file(carpeta_datos().join("retomar.json"));
+            }
+        }
         // La mezcla programada arranca dentro del motor, en el instante exacto; aquí se anota.
         let entrada = {
             let mut m = motor.lock().unwrap();
@@ -861,7 +954,10 @@ pub fn paso(dj: &Mutex<Dj>, motor: &Mutex<Motor>, ahora: DateTime<Local>) {
             let inicio = c.a.inicio as f64;
             // Si se va a cortar pronto, se entra directo a la parte buena.
             let dura = if d.abre_loca { mezcla.min(CORTE_RAPIDO) } else { mezcla };
-            let cue = if popurri { (c.a.climax as f64 - dura).max(inicio) } else { inicio };
+            let guardado = d.extra.desde.take_if(|x| x.0 == ruta && !suena).map(|x| x.1);
+            let cue = if let Some(s) = guardado {
+                s
+            } else if popurri { (c.a.climax as f64 - dura).max(inicio) } else { inicio };
             let mut m = motor.lock().unwrap();
             if !suena || d.sin_esperar {
                 m.entrar(cue, mezcla);
@@ -907,6 +1003,12 @@ fn anotar(d: &mut Dj, c: Arc<Cancion>, ahora: DateTime<Local>) {
     if d.voto.as_ref().is_some_and(|v| v.0 == c.ruta) {
         d.voto = None;
     }
+    // Pusieron otra después de la última: la fiesta sigue.
+    if d.extra.cerrada || d.extra.ultima_puesta.as_ref().is_some_and(|u| *u != c.ruta) {
+        d.extra.ultima_puesta = None;
+        d.extra.cerrada = false;
+    }
+    d.extra.retomar = None;
     d.fila.retain(|r| *r != c.ruta);
     d.marcar_sonada(&c, ahora);
     d.cumplir_pedido(&c.ruta);
@@ -1488,6 +1590,61 @@ mod pruebas {
         assert!(d.es_de_hoy(&r[0]) && !d.es_de_hoy("/otra/x.mp3"));
         d.borrar_perfil("Grado de Ana");
         assert_eq!(d.ajustes.perfiles.len(), 2);
+    }
+
+    #[test]
+    fn la_fiesta_se_acaba_a_la_hora_con_la_cancion_escogida() {
+        let datos: Vec<(String, f32, f32)> = (0..12).map(|i| (format!("s{i}"), 120.0 + i as f32 * 0.3, 5.0)).collect();
+        let datos: Vec<(&str, f32, f32)> = datos.iter().map(|d| (d.0.as_str(), d.1, d.2)).collect();
+        let (dj, m, r) = fiesta("cierre", &datos);
+        let mut t = Local::now();
+        dj.lock().unwrap().elegir(&r[0], true);
+        avanzar(&dj, &m, &mut t, 3);
+        {
+            let mut d = dj.lock().unwrap();
+            d.ajustes.ultima = Some(r[11].clone());
+            d.poner_cierre(Some(t.timestamp() + 260));
+            assert_eq!(d.rumbo(), Rumbo::Calmar, "ya va bajando");
+            assert_eq!(d.que_viene(8).last(), Some(&r[11]));
+        }
+        let t0 = t;
+        let mut orden = vec![];
+        while !dj.lock().unwrap().extra.cerrada && (t - t0).num_seconds() < 600 {
+            orden.extend(avanzar(&dj, &m, &mut t, 5));
+        }
+        orden.dedup();
+        assert_eq!(orden.last(), Some(&r[11]));
+        let tarde = (t - t0).num_seconds() - 260;
+        assert!(tarde.abs() < 50, "se pasó {tarde} segundos");
+        // En silencio hasta que la persona quiera seguir.
+        avanzar(&dj, &m, &mut t, 20);
+        assert!(!m.lock().unwrap().suena());
+        dj.lock().unwrap().alternar(&m, false);
+        avanzar(&dj, &m, &mut t, 5);
+        assert!(m.lock().unwrap().suena());
+    }
+
+    #[test]
+    fn la_noche_se_retoma_donde_iba() {
+        let (dj, m, r) = fiesta("retoma", &[("a", 120.0, 5.0), ("b", 121.0, 5.0), ("c", 122.0, 5.0)]);
+        let mut t = Local::now();
+        dj.lock().unwrap().elegir(&r[0], true);
+        avanzar(&dj, &m, &mut t, 20);
+        dj.lock().unwrap().poner_fila(vec![r[2].clone()]);
+        dj.lock().unwrap().pedir(&r[1], "Ana", "x").unwrap();
+        let foto = dj.lock().unwrap().foto().unwrap();
+        let foto: Retomar = serde_json::from_str(&serde_json::to_string(&foto).unwrap()).unwrap();
+        // Se fue la luz.
+        let (dj, m, r2) = fiesta("retoma", &[("a", 120.0, 5.0), ("b", 121.0, 5.0), ("c", 122.0, 5.0)]);
+        assert_eq!(r, r2);
+        dj.lock().unwrap().extra.retomar = Some(foto);
+        dj.lock().unwrap().retomar_noche(t);
+        avanzar(&dj, &m, &mut t, 1);
+        let seg = m.lock().unwrap().decks[0].segundos();
+        assert!((17.0..21.0).contains(&seg), "{seg}");
+        let mut d = dj.lock().unwrap();
+        assert_eq!(d.que_viene(1), [r[2].clone()]);
+        assert_eq!(d.extra.pedidos.len(), 1);
     }
 
     #[test]

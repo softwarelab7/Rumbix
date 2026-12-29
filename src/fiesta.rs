@@ -9,7 +9,7 @@ use crate::analisis::Cancion;
 use crate::dj::Dj;
 use crate::sugerir::{self, Rumbo};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Suerte {
     Espera,
     Aceptada,
@@ -17,7 +17,7 @@ pub enum Suerte {
     No,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Pedido {
     pub id: u32,
     pub ruta: String,
@@ -79,8 +79,35 @@ pub fn perfiles_de_fabrica() -> Vec<Perfil> {
     ]
 }
 
+/// Dónde iba la noche, por si se va la luz o se cierra la app.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Retomar {
+    pub sonando: String,
+    pub seg: f64,
+    pub fila: Vec<String>,
+    /// Hora loca en marcha: cuándo termina y qué le falta.
+    pub loca: Option<(i64, Vec<String>)>,
+    pub pedidos: Vec<Pedido>,
+    pub cuando: i64,
+}
+
+/// En los últimos 40 minutos la energía va bajando.
+const BAJADA: f64 = 2400.0;
+
 #[derive(Default)]
 pub struct Extra {
+    /// Reloj del DJ, en segundos, y cómo va la que suena: por dónde y cuánto le falta.
+    pub ahora: i64,
+    pub seg: f64,
+    pub resta: f64,
+    /// La canción con la que se acaba la fiesta, cuando ya se decidió.
+    pub ultima_puesta: Option<String>,
+    /// Ya sonó la última: no se pone nada más hasta que la persona quiera.
+    pub cerrada: bool,
+    pub retomar: Option<Retomar>,
+    /// Al retomar, la canción entra por donde iba.
+    pub desde: Option<(String, f64)>,
+    pub guardado: i64,
     pub pedidos: Vec<Pedido>,
     ultimo: u32,
     /// Archivos que no se pudieron analizar, con el motivo.
@@ -112,6 +139,85 @@ impl Dj {
     /// La música de esta fiesta: solo las carpetas del perfil, si las tiene.
     pub fn es_de_hoy(&self, ruta: &str) -> bool {
         self.ajustes.musica.is_empty() || self.ajustes.musica.iter().any(|m| Path::new(ruta).starts_with(m))
+    }
+
+    // ---------- El cierre ----------
+
+    /// Segundos que faltan para la hora de acabar.
+    pub fn falta_cierre(&self) -> Option<f64> {
+        self.ajustes.cierre.map(|c| (c - self.extra.ahora) as f64)
+    }
+
+    pub fn va_bajando(&self) -> bool {
+        self.falta_cierre().is_some_and(|f| f < BAJADA)
+    }
+
+    /// Hora a la que se acaba. `None`: sin hora.
+    pub fn poner_cierre(&mut self, hora: Option<i64>) {
+        self.ajustes.cierre = hora;
+        self.extra.ultima_puesta = None;
+        self.extra.cerrada = false;
+        self.guardar_ajustes = true;
+        if self.siguiente.as_ref().is_some_and(|s| !s.1) {
+            self.siguiente = None;
+        }
+        self.recalcular();
+        self.decidir();
+    }
+
+    /// Lo que dura sonando una canción antes de que entre la otra.
+    pub(crate) fn aporta(&self, ruta: &str) -> f64 {
+        let corte = match (&self.loca, self.ajustes.loca.corte) {
+            (Some(_), c) if c > 0 => c as f64,
+            _ => f64::MAX,
+        };
+        self.buscar(ruta).map_or(200.0, |c| (c.duracion as f64 - self.ajustes.mezcla as f64).max(10.0).min(corte))
+    }
+
+    /// ¿Lo que sigue debe ser lo último? `quedan`: segundos entre el final de la que suena y la hora.
+    pub(crate) fn toca_cerrar(&self, quedan: f64, candidata: &str) -> bool {
+        let c = self.ajustes.ultima.as_deref().unwrap_or(candidata);
+        quedan < 1.6 * self.buscar(c).map_or(200.0, |c| c.duracion as f64)
+    }
+
+    // ---------- Retomar ----------
+
+    pub(crate) fn foto(&self) -> Option<Retomar> {
+        let c = self.sonando.as_ref()?;
+        let mano = self.siguiente.iter().filter(|s| s.1).map(|s| s.0.clone());
+        Some(Retomar {
+            sonando: c.ruta.clone(),
+            seg: self.extra.seg,
+            fila: mano.chain(self.fila.iter().cloned()).collect(),
+            loca: self.loca.as_ref().map(|l| (l.fin.timestamp(), l.faltan.iter().cloned().collect())),
+            pedidos: self.extra.pedidos.iter().filter(|p| p.suerte == Suerte::Espera).cloned().collect(),
+            cuando: self.extra.ahora,
+        })
+    }
+
+    pub fn no_retomar(&mut self) {
+        self.extra.retomar = None;
+        let _ = std::fs::remove_file(crate::dj::carpeta_datos().join("retomar.json"));
+    }
+
+    /// Sigue la noche donde quedó: la misma canción, en el mismo punto, y lo que ya estaba armado.
+    pub fn retomar_noche(&mut self, ahora: chrono::DateTime<chrono::Local>) {
+        let Some(r) = self.extra.retomar.take() else { return };
+        if self.sonando.is_some() || self.buscar(&r.sonando).is_none() {
+            return;
+        }
+        self.extra.ultimo = r.pedidos.iter().map(|p| p.id).max().unwrap_or(0).max(self.extra.ultimo);
+        self.extra.pedidos = r.pedidos;
+        self.fila = r.fila.into_iter().filter(|x| *x != r.sonando).collect();
+        if let Some((fin, faltan)) = r.loca
+            && fin > ahora.timestamp() + 60
+        {
+            let fin = ahora + chrono::TimeDelta::seconds(fin - ahora.timestamp());
+            self.loca = Some(crate::dj::LocaActiva { fin, faltan: faltan.into() });
+        }
+        // Un par de segundos antes, para que se reconozca.
+        self.extra.desde = Some((r.sonando.clone(), (r.seg - 2.0).max(0.0)));
+        self.elegir(&r.sonando, true);
     }
 
     // ---------- Pedidos ----------

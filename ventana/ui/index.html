@@ -38,6 +38,7 @@
     <button id="locaYa" class="loca">¡Arrancar ya!</button>
   </div>
   <p id="vacio"></p>
+  <div id="retomar" hidden><span class="car"></span><span class="dos"><strong></strong><small></small></span><button class="loca" id="retomarSi">Seguir donde iba</button><button id="retomarNo">Empezar otra</button></div>
 </section>
 
 <main>
@@ -114,8 +115,6 @@
 </section>
 
 <section id="aspecto" aria-label="Apariencia" hidden>
-  <h3>La onda</h3>
-  <div class="opciones tres" id="aPista"><button data-v="bloques">Bloques<small>Barras al ritmo</small></button><button data-v="capas">Capas<small>Nítida y llena</small></button><button data-v="polvo">Polvo<small>Partículas de luz</small></button></div>
   <h3>La letra</h3>
   <div class="opciones" id="aLetra"><button data-v="funnel">Funnel<small>Suave y actual</small></button><button data-v="host">Host<small>Limpia y directa</small></button><button data-v="cartel">Cartel<small>Alta, de concierto</small></button><button data-v="pico">Picó<small>La de antes</small></button></div>
 </section>
@@ -134,6 +133,14 @@
   <form id="nuevoPerfil"><input id="nombrePerfil" maxlength="30" placeholder="Guardar esta como…" aria-label="Nombre para guardar la fiesta como está"><button>Guardar</button></form>
   <h3>Música de hoy</h3>
   <div id="musica"></div>
+  <h3>El cierre</h3>
+  <div class="fila">
+    <label class="casilla"><input type="checkbox" id="cierra"><span></span>Se acaba a las</label>
+    <span class="hora"><button class="sel" id="ch" aria-haspopup="true" aria-label="Hora en que se acaba"></button>:<button class="sel" id="cm" aria-haspopup="true" aria-label="Minutos en que se acaba"></button><button class="sel" id="cap" aria-label="a. m. o p. m."></button></span>
+  </div>
+  <p id="cierreTxt" class="tenue"></p>
+  <button id="cierreMas">30 minutos más</button>
+  <div class="ped" id="laUltima"></div>
   <h3>Grabar la noche</h3>
   <p id="grabaTxt" class="tenue"></p>
   <button id="grabar"></button>
