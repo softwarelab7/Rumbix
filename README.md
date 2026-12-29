@@ -45,7 +45,7 @@ así que la verificación en dos pasos de la cuenta sigue siendo indispensable.
 - La mezcla espera el comienzo de la próxima **frase** (bloque de unos 16 golpes) para que el cambio suene natural.
   Con «Mezclar ya» ves cuántos segundos faltan; tócalo otra vez para que entre de inmediato.
   Las rayitas bajo la onda marcan las frases: entre más alta, más cambia la canción ahí.
-- **Apariencia** cambia la letra.
+- **Apariencia** cambia la onda (Seda, Aurora o Perlas; la tecla O pasa de una a otra) y la letra.
 - **¿Cómo sigue la fiesta?** Más suave, Igual o Más movida: cambia cuánto pesa la energía al escoger la siguiente.
 - El **tono** sale en turquesa cuando pega con la canción que suena.
 - **Hora loca en vivo**: efectos sobre la música (subida, repetir, eco, freno, sin bajos), sonidos y audios tuyos, con teclas 1 a 0.
@@ -57,8 +57,8 @@ así que la verificación en dos pasos de la cuenta sigue siendo indispensable.
 - **Género y carátula**: salen del archivo o de la carpeta, sin internet. El género se puede corregir por artista.
 - **La noche en una línea**: cada canción es un bloque con su carátula y la hora a la que entra; más alto, más movida.
   Se arrastra una canción al puesto que uno quiera; lo demás lo escoge Rumbix. Un clic en un bloque deja ponerlo ya o quitarlo.
-- **La onda, Seda**: una cinta de hilos que se mueve con los datos reales de la canción. Los bajos la mueven, la voz la abre
-  y los brillos la iluminan. Al mezclar, una cinta se encoge mientras la otra crece. Sin tarjeta de video, dibuja barras sencillas.
+- **La onda** se mueve con los datos reales de la canción: bajos, voz y brillos por separado. Hay tres: Seda (una cinta de hilos),
+  Aurora (cortinas de luz) y Perlas (un manto de bolitas). Al mezclar, una se encoge mientras la otra crece. Sin tarjeta de video, dibuja barras sencillas.
 - **El cierre**: en Fiesta se marca la hora de acabar. Los últimos 40 minutos bajan de a poquitos y termina con una canción completa,
   la que tú escojas o la que mejor pegue. «30 minutos más» lo corre, y «Una más» sigue después del final.
 - **Retomar la noche**: si se va la luz o se cierra la app, al abrir ofrece seguir en la misma canción, por donde iba.

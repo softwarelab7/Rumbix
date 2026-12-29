@@ -528,17 +528,18 @@ addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   if (k === ' ' && !e.target.matches('button,input')) { e.preventDefault(); orden('alternar'); }
   else if (/^[0-9]$/.test(k) && E?.loca != null) lanzar(FX[(+k + 9) % 10][0]);
-  else if (k === 'p') votar(true); else if (k === 'e') votar(false); else if (k === 's') irASuena();
+  else if (k === 'p') votar(true); else if (k === 'e') votar(false); else if (k === 's') irASuena(); else if (k === 'o') { const v = ['seda', 'aurora', 'perlas']; gusto.onda = v[(v.indexOf(gusto.onda) + 1) % 3]; vestir(); guardarGusto(); }
   else if (k === 'f') $('#fps').hidden = !$('#fps').hidden;
 });
 
 /* ---------- Apariencia ---------- */
-const gusto = { letra: 'cartel' };
+const gusto = { letra: 'cartel', onda: 'seda' };
 try { Object.assign(gusto, JSON.parse(localStorage.gusto3 ?? '{}')); } catch { /* primera vez, o sin almacenamiento */ }
 function guardarGusto() { try { localStorage.gusto3 = JSON.stringify(gusto); } catch { /* sin almacenamiento */ } }
 function vestir() {
   document.body.dataset.letra = gusto.letra;
-  document.querySelectorAll('#aLetra button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === gusto.letra));
+  gusto.onda = ESCENA.vestir(gusto.onda);
+  for (const [id, v] of [['#aOnda', gusto.onda], ['#aLetra', gusto.letra]]) document.querySelectorAll(id + ' button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v));
 }
 function aspecto(si) { $('#aspecto').hidden = !si; }
 addEventListener('pointerdown', e => { if (!e.target.closest('#aspecto')) aspecto(false); });
@@ -546,7 +547,8 @@ $('#aLetra').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   gusto.letra = b.dataset.v; vestir(); guardarGusto();
 };
-vestir(); ESCENA.poner($('#gl'));
+$('#aOnda').onclick = e => { const b = e.target.closest('button'); if (b) { gusto.onda = b.dataset.v; vestir(); guardarGusto(); } };
+ESCENA.poner($('#gl')); vestir();
 
 /* ---------- Versión nueva: un toque actualiza, cierra y vuelve a abrir ---------- */
 const nueva = { v: null, estado: '', vista: 0 };
