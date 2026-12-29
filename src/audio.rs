@@ -8,7 +8,7 @@ use symphonia::core::errors::Error;
 use symphonia::core::formats::probe::Hint;
 use symphonia::core::formats::{FormatOptions, TrackType};
 use symphonia::core::io::MediaSourceStream;
-use symphonia::core::meta::{MetadataOptions, MetadataRevision, StandardTag};
+use symphonia::core::meta::{MetadataOptions, MetadataRevision, StandardTag, StandardVisualKey};
 
 pub const EXTENSIONES: &[&str] = &["mp3", "flac", "wav", "ogg", "m4a", "aac", "mp4"];
 
@@ -16,6 +16,7 @@ pub const EXTENSIONES: &[&str] = &["mp3", "flac", "wav", "ogg", "m4a", "aac", "m
 pub struct Etiquetas {
     pub titulo: Option<String>,
     pub artista: Option<String>,
+    pub genero: Option<String>,
 }
 
 /// Canción completa en memoria, lista para sonar. En i16 para gastar la mitad de RAM.
@@ -117,11 +118,53 @@ pub fn recorrer(
     if hubo_audio { Ok(etiquetas) } else { Err("no se pudo leer el audio".into()) }
 }
 
+/// Lee solo las etiquetas, sin decodificar el audio.
+pub fn etiquetas(ruta: &Path) -> Etiquetas {
+    let mut e = Etiquetas::default();
+    con_metadatos(ruta, |rev| leer_etiquetas(rev, &mut e));
+    e
+}
+
+/// La carátula tal como viene: dentro del archivo o, si no, la imagen que acompaña al álbum.
+pub fn caratula(ruta: &Path) -> Option<Vec<u8>> {
+    let mut v = None;
+    con_metadatos(ruta, |rev| {
+        let todas = &rev.media.visuals;
+        let frente = todas.iter().find(|x| x.usage == Some(StandardVisualKey::FrontCover));
+        v = frente.or(todas.first()).map(|x| x.data.to_vec());
+    });
+    v.or_else(|| {
+        let dentro = std::fs::read_dir(ruta.parent()?).ok()?.flatten().map(|e| e.path());
+        let p = dentro.into_iter().find(|p| {
+            let n = |x: Option<&std::ffi::OsStr>| x.map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default();
+            ["cover", "folder", "front", "portada", "caratula"].contains(&n(p.file_stem()).as_str())
+                && ["jpg", "jpeg", "png"].contains(&n(p.extension()).as_str())
+        })?;
+        std::fs::read(p).ok()
+    })
+}
+
+fn con_metadatos(ruta: &Path, usar: impl FnOnce(&MetadataRevision)) {
+    let Ok(archivo) = File::open(ruta) else { return };
+    let mss = MediaSourceStream::new(Box::new(archivo), Default::default());
+    let mut pista = Hint::new();
+    if let Some(ext) = ruta.extension().and_then(|e| e.to_str()) {
+        pista.with_extension(ext);
+    }
+    let r = symphonia::default::get_probe().probe(&pista, mss, FormatOptions::default(), MetadataOptions::default());
+    if let Ok(mut f) = r
+        && let Some(rev) = f.metadata().skip_to_latest()
+    {
+        usar(rev);
+    }
+}
+
 fn leer_etiquetas(rev: &MetadataRevision, e: &mut Etiquetas) {
     for tag in &rev.media.tags {
         match &tag.std {
             Some(StandardTag::TrackTitle(t)) => e.titulo = Some(t.trim().to_string()),
             Some(StandardTag::Artist(a)) => e.artista = Some(a.trim().to_string()),
+            Some(StandardTag::Genre(g)) => e.genero = Some(g.trim().to_string()),
             _ => {}
         }
     }

@@ -172,6 +172,7 @@ pub mod pruebas {
             titulo: ruta.into(),
             artista: String::new(),
             duracion: 60.0,
+            genero: Some(String::new()),
             a: Analisis {
                 bpm,
                 golpes: (0..200).map(|i| i as f32 * 60.0 / bpm.max(60.0)).filter(|t| *t < 60.0).collect(),

@@ -11,6 +11,7 @@ const I = {
   nieve: '<path d="M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9M9.500 4.500 12 7l2.500-2.500M9.500 19.500 12 17l2.500 2.500"/>',
   sube: '<path d="m6 14 6-6 6 6"/>', baja: '<path d="m6 10 6 6 6-6"/>', quita: '<path d="M7 7l10 10M17 7 7 17"/>',
   listo: '<path d="m5 12.5 4.500 4.500L19 7.500" stroke-width="3"/>',
+  mira: '<circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>',
   lado: '<path d="m14 6-6 6 6 6"/>',
   mas: '<path d="M12 5.500v.01M12 12v.01M12 18.500v.01" stroke-width="3.500"/>',
 };
@@ -24,8 +25,25 @@ const tono = c => { const p = pega(c); return `<span class="tono${p ? ' pega' : 
 // Escribe solo si cambió: evita trabajo y no corta animaciones ni el foco.
 const pon = (el, html) => { if (el._h !== html) { el._h = html; el.innerHTML = html; return true; } };
 
-let E = null, rev = -1, canciones = [], porRuta = new Map(), locaAntes = null, origen = null;
-const D = [0, 1].map(i => ({ el: $('#d' + i), h: $(`#d${i} h2`), p: $(`#d${i} .datos`), ruta: undefined, onda: null, seg: 0, vel: 1, suena: false, altoT: 40 }));
+let seguroLoca = {}, E = null, rev = -1, canciones = [], porRuta = new Map(), locaAntes = null, origen = null;
+const D = [0, 1].map(i => ({ el: $('#d' + i), h: $(`#d${i} h2`), p: $(`#d${i} .datos`), car: $(`#d${i} .car`), ruta: undefined, onda: null, seg: 0, vel: 1, suena: false, altoT: 40 }));
+
+/* ---------- Carátulas: se piden solo las que se ven ---------- */
+const caras = new Map(), pidiendoCara = new Set(); let urgentes = [], visibles = [], espera = 0;
+const cara = ruta => { const u = caras.get(ruta); return u ? `<img src="${u}" alt="">` : `<b>${esc((porRuta.get(ruta)?.titulo ?? '').trim()[0]?.toUpperCase() ?? '')}</b>`; };
+function pedirCaras() { clearTimeout(espera); espera = setTimeout(traerCaras, 90); }
+async function traerCaras() {
+  while (pidiendoCara.size < 3) {
+    const r = [...urgentes, ...visibles].find(x => !caras.has(x) && !pidiendoCara.has(x)); if (!r) return;
+    pidiendoCara.add(r);
+    pedir('caratula', { ruta: r }).then(b => caras.set(r, b?.byteLength ? URL.createObjectURL(new Blob([b], { type: b.tipo ?? 'image/jpeg' })) : ''), () => caras.set(r, '')).finally(() => {
+      pidiendoCara.delete(r);
+      // Se guardan las últimas; las demás se vuelven a pedir si hacen falta.
+      for (const k of caras.keys()) { if (caras.size <= 500) break; if (urgentes.includes(k) || visibles.includes(k)) continue; if (caras.get(k)) URL.revokeObjectURL(caras.get(k)); caras.delete(k); }
+      if (E) pintar(); traerCaras();
+    });
+  }
+}
 
 /* ---------- Pedir el estado ---------- */
 let pidiendo = false;
@@ -73,7 +91,7 @@ function cuadro(ahora) {
   const izq = W < 700 ? W * .47 : Math.min(360, Math.max(150, W * .285)), aguja = izq + (W - izq) * .24;
   const vivo = [1 - cruce, cruce];
 
-  const gl3 = !quieto && ESCENA.modo, oscura = gl3 && gl3 !== 'laca'; document.body.classList.toggle('oscura', !!oscura);
+  const gl3 = !quieto && ESCENA.modo, oscura = !!gl3; document.body.classList.toggle('oscura', !!oscura);
   g.clearRect(0, 0, W, H);
   const fondo = COLOR.map((c, i) => rgb(mezcla(mezcla(c, [15, 28, 30], .34), c, quieto ? 1 : vivo[i])));
   if (!gl3) { g.fillStyle = fondo[0]; g.fillRect(0, 0, W, H); }
@@ -93,6 +111,11 @@ function cuadro(ahora) {
     d.el.style.transform = `translate3d(0,${y.toFixed(1)}px,0)`;
     d.h.style.transform = `scale(${s.toFixed(3)})`;
     d.p.style.transform = `translate3d(0,${((d.altoT - 4) * s + 3).toFixed(1)}px,0)`;
+    // Carátula: grande debajo de los datos; en el carril angosto pasa a la derecha del título.
+    const bajo = (d.altoT - 4) * s + 32, cabe = Math.min(84, alto - 13 - bajo - 12), an = W < 700, k = an || grande > .5 ? 0 : 1; // En plena mezcla se desvanece y aparece en el otro puesto: no pasa por encima del texto.
+    const lado = cabe * (1 - k) + 62 * k;
+    d.car.style.transform = `translate3d(${(k * (izq - 62 - 32)).toFixed(1)}px,${(bajo * (1 - k)).toFixed(1)}px,0) scale(${(Math.max(1, lado) / 84).toFixed(3)})`;
+    d.car.style.opacity = d.ruta && lado > 34 ? (an ? Math.max(0, grande * 2 - 1) : Math.max(0, Math.abs(grande * 2 - 1) * 1.6 - .6)) : 0;
     const o = d.onda;
     if (!o || o.ruta !== d.ruta) return;
     g.save(); g.beginPath(); g.rect(izq, y0, W - izq, alto); g.clip();
@@ -180,6 +203,7 @@ function pintar() {
     const cam = (m.vel - 1) * 100;
     pon(d.p, c ? `<b>${(c.bpm * m.vel).toFixed(1)}</b> BPM${Math.abs(cam) > .05 ? ` (${cam > 0 ? '+' : ''}${cam.toFixed(1)} %)` : ''} · ${esc(c.camelot)} · ${m.sonando ? '−' + reloj(c.duracion - m.seg) : 'lista'}` : '');
   });
+  pon($('#irSuena'), icono('mira') + 'La que suena'); $('#irSuena').disabled = !arrancada;
   const v = $('#vacio'); v.style.opacity = E.decks.some(d => d.ruta) ? 0 : 1;
   v.textContent = vacia ? (E.progreso[1] ? 'Escuchando tu música…' : 'Arrastra aquí tu carpeta de música') : 'Todo listo. Dale Empezar.';
 
@@ -207,13 +231,14 @@ function pintar() {
   $('#cuenta').textContent = E.loca != null ? `Hora loca: quedan ${Math.ceil(E.loca / 60)} min` : f != null ? `Hora loca en ${f >= 3600 ? `${Math.floor(f / 3600)} h ${Math.floor(f % 3600 / 60)} min` : reloj(f)}` : '';
   $('#reloj').textContent = new Date().toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' });
 
-  sugerencias(); loca(a); filas();
+  urgentes = [...E.decks.map(d => d.ruta), ...E.sugerencias.map(s => s.ruta), ...(E.cola ?? [])].filter(r => porRuta.has(r)); D.forEach(d => pon(d.car, d.ruta ? cara(d.ruta) : ''));
+  sugerencias(); loca(a); filas(); if (urgentes.some(r => !caras.has(r))) pedirCaras();
 }
 
 function sugerencias() {
-  const caja = $('#sugerencias'), v = E.sugerencias.map(s => [s, porRuta.get(s.ruta)]).filter(x => x[1]).sort((x, y) => (y[0].ruta === E.siguiente) - (x[0].ruta === E.siguiente));
+  const caja = $('#sugerencias'), v = (E.loca != null && E.cola?.length ? [...new Set([E.siguiente, ...E.cola].filter(Boolean))].slice(0, 5).map(ruta => ({ ruta })) : E.sugerencias).map(s => [s, porRuta.get(s.ruta)]).filter(x => x[1]).sort((x, y) => (y[0].ruta === E.siguiente) - (x[0].ruta === E.siguiente));
   const clave = v.map(([s]) => s.ruta).join('|'), antes = new Map([...caja.querySelectorAll('.sug')].map(b => [b.dataset.r, b.offsetTop]));
-  const html = v.map(([s, c]) => `<button class="sug${s.ruta === E.siguiente ? ' elegida' : ''}" data-r="${esc(s.ruta)}" title="Clic para que sea la siguiente"><span class="pts">${Math.round(s.puntos)}</span><span class="dos"><strong>${esc(c.titulo)}</strong><small>${s.ruta === E.siguiente ? (E.manual ? 'La elegiste tú: ' : 'Sigue esta: ') : ''}${esc(s.motivo)}</small></span><span class="lado"><span class="bpm">${Math.round(c.bpm)}</span>${tono(c)}</span></button>${s.ruta === E.siguiente && E.manual ? '<button class="soltar" data-soltar>Que vuelva a escoger Rumbix</button>' : ''}`).join('')
+  const html = v.map(([s, c]) => `<button class="sug${s.ruta === E.siguiente ? ' elegida' : ''}" data-r="${esc(s.ruta)}" title="Clic para que sea la siguiente"><span class="car">${cara(s.ruta)}</span><span class="dos"><strong>${esc(c.titulo)}</strong><small>${s.motivo == null ? esc([s.ruta === E.siguiente && (E.manual ? 'La elegiste tú' : 'Sigue esta'), c.artista, c.genero].filter(Boolean).join(' · ')) : `${s.ruta === E.siguiente ? (E.manual ? 'La elegiste tú: ' : 'Sigue esta: ') : ''}${esc(s.motivo)}${c.genero ? `. ${esc(c.genero)}` : ''}`}</small></span><span class="lado"><span class="bpm">${Math.round(c.bpm)}</span>${tono(c)}${s.puntos != null ? `<span class="pts" title="Qué tan bien combina, de 0 a 100">${Math.round(s.puntos)}%</span>` : ''}</span></button>${s.ruta === E.siguiente && E.manual ? '<button class="soltar" data-soltar>Que vuelva a escoger Rumbix</button>' : ''}`).join('')
     || `<p class="tenue">${!canciones.length ? 'Cuando algo esté sonando, aquí verás las tres que mejor combinan.' : !E.sonando ? 'Dale Empezar o elige una canción de la lista.' : 'Agrega más canciones para tener qué sugerir.'}</p>`;
   if (!pon(caja, html) || caja.clave === clave) return;
   caja.clave = clave;
@@ -235,18 +260,48 @@ function volar(ruta, desde) {
   s.animate([{ transform: `translate(${r.left}px,${r.top}px)`, opacity: 1 }, { opacity: 1, offset: .75 }, { transform: `translate(${x}px,${y}px) scale(.8)`, opacity: 0 }], { duration: 420, easing: MUEVE }).onfinish = () => s.remove();
 }
 
-const opciones = (el, v) => el.innerHTML = v.map(([a, b]) => `<option value="${a}">${b}</option>`).join('');
-opciones($('#h'), Array.from({ length: 12 }, (_, i) => [(i + 1) % 12, i + 1]));
-opciones($('#m'), Array.from({ length: 60 }, (_, i) => [i, String(i).padStart(2, '0')]));
-opciones($('#dura'), [15, 30, 45, 60, 90, 120, 180, 240].map(x => [x, x < 60 ? `${x} min` : `${x / 60} h`.replace('.', ',')]));
-opciones($('#corte'), [[0, 'completa'], ...[45, 60, 90, 120, 180].map(x => [x, `${x} s`])]);
-const elige = (el, v) => { if (document.activeElement === el) return; if (![...el.options].some(o => +o.value === v)) el.add(new Option(v, v)); el.value = v; };
+function enPalabras(s) { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`; }
+const HORAS = Array.from({ length: 12 }, (_, i) => [(i + 1) % 12, i + 1]), MINUTOS = Array.from({ length: 12 }, (_, i) => [i * 5, String(i * 5).padStart(2, '0')]);
+const DURA = [[0, 'lo que dure la lista'], ...[15, 30, 45, 60, 90, 120, 180, 240].map(x => [x, enPalabras(x * 60)])], CORTE = [[0, 'completa'], ...[45, 60, 90, 120, 180].map(x => [x, x < 120 ? `${x} s` : `${x / 60} min`])];
+const elige = (el, v, texto) => { el.value = v; pon(el, `${esc(texto)}${el.id === 'ap' ? '' : icono('baja')}`); };
+
+/** Cuánto alcanza a sonar la lista. El motor hace la misma cuenta en `dura_lista`. */
+function duraLista(a) { return a.lista.reduce((s, r) => { const c = porRuta.get(r); return c ? s + Math.max(10, Math.min(c.duracion - 4, a.corte || Infinity)) : s; }, 0); }
+
+/* ---------- La hora loca en vivo: efectos, voces y lo que viene ---------- */
+const FX = [['subida', 'Subida', 'Sube la tensión y revienta'], ['repetir', 'Repetir', 'Repite el golpe cada vez más rápido'], ['eco', 'Eco', 'La música se va en eco y vuelve'], ['freno', 'Freno', 'Frena el disco y lo suelta'], ['bajos', 'Sin bajos', 'Quita los bajos hasta que lo vuelvas a tocar'],
+  ['corneta', 'Corneta', ''], ['sirena', 'Sirena', ''], ['bombazo', 'Bombazo', ''], ['redoble', 'Redoble', ''], ['laser', 'Láser', ''], ['aplausos', 'Aplausos', '']];
+$('#padFx').innerHTML = FX.map(([k, n, t], i) => `<button data-fx="${k}" class="${i < 5 ? 'fx' : 'son'}" title="${t || n}${i < 10 ? ` (tecla ${(i + 1) % 10})` : ''}"><i></i><span>${n}</span>${i < 10 ? `<kbd>${(i + 1) % 10}</kbd>` : ''}</button>`).join('');
+function lanzar(k) {
+  if (!E?.sonando || E.pausado) return;
+  orden('efecto', { nombre: k });
+  const b = $(`[data-fx="${k}"]`); if (b && !calma.matches) b.animate([{ transform: 'scale(.93)' }, { transform: 'none' }], { duration: 260, easing: SALE });
+}
+$('#padFx').onpointerdown = e => { const b = e.target.closest('[data-fx]'); if (b && e.button === 0) lanzar(b.dataset.fx); };
+$('#padFx').onclick = e => { if (!e.detail) { const b = e.target.closest('[data-fx]'); if (b) lanzar(b.dataset.fx); } };
+$('#padVoz').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.voz) orden('voz', { cual: +b.dataset.voz }); else pedir('agregar_voz').then(tic, console.error); };
+$('#padVoz').oncontextmenu = e => { e.preventDefault(); const b = e.target.closest('[data-voz]'); if (b) llenarMenu([['Quitar este sonido', 'voz_quitar', { cual: +b.dataset.voz }]], e.clientX, e.clientY); };
+$('#anima').onchange = e => orden('ajuste', { clave: 'anima', valor: e.target.checked });
+function vivo(a) {
+  const on = E.loca != null; $('#pads').hidden = $('#verLista').hidden = $('#lAnima').hidden = !on; $('#lAuto').hidden = on; $('#tituloSigue').textContent = on ? 'Lo que viene' : 'Qué sigue'; if (!on) return;
+  $('#quedaLoca').textContent = reloj(E.loca); $('#anima').checked = a.anima;
+  document.querySelectorAll('[data-fx]').forEach(b => {
+    const k = b.dataset.fx, si = k === 'bajos' ? E.sinBajos : E.fx?.[0] === k;
+    b.classList.toggle('si', !!si); if (k === 'bajos') b.setAttribute('aria-pressed', !!si); b.disabled = !E.sonando || E.pausado;
+    b.style.setProperty('--va', si && k !== 'bajos' ? E.fx[1] : si ? 1 : 0);
+  });
+  pon($('#padVoz'), (E.voces ?? []).map((n, i) => `<button class="voz" data-voz="${i}" title="Tu sonido. Clic derecho para quitarlo"><span>${esc(n)}</span></button>`).join('') + ((E.voces?.length ?? 0) < 8 ? '<button class="mas voz" title="Una nota de voz, un saludo, un grito: mp3, m4a o wav"><span>Agregar tu voz</span></button>' : ''));
+}
 
 function loca(a) {
-  elige($('#h'), a.hora % 12); elige($('#m'), a.minuto); elige($('#ap'), a.hora >= 12 ? 12 : 0); elige($('#dura'), a.dura); elige($('#corte'), a.corte);
-  const on = E.loca != null; for (const b of [$('#locaYa'), $('#locaYa2')]) { b.disabled = !canciones.length; pon(b, on ? 'Terminar' : '¡Arrancar ya!'); }
+  vivo(a);
+  elige($('#h'), a.hora % 12, a.hora % 12 || 12); elige($('#m'), a.minuto, String(a.minuto).padStart(2, '0')); elige($('#ap'), a.hora >= 12 ? 12 : 0, a.hora >= 12 ? 'p. m.' : 'a. m.');
+  elige($('#dura'), a.dura, a.dura ? enPalabras(a.dura * 60) : 'lo que dure la lista'); elige($('#corte'), a.corte, CORTE.find(x => x[0] === a.corte)?.[1] ?? `${a.corte} s`);
+  const alcanza = duraLista(a);
+  $('#cuenta2').textContent = !a.lista.length ? '' : `Con ${a.lista.length === 1 ? 'tu canción' : `tus ${a.lista.length} canciones`} alcanza para unos ${enPalabras(alcanza)}.` + (a.dura && alcanza < a.dura * 60 - 90 ? ` Los otros ${enPalabras(a.dura * 60 - alcanza)} Rumbix los llena con lo más movido de tu música.` : a.dura && alcanza > a.dura * 60 + 90 ? ` No van a sonar todas: sobran unos ${enPalabras(alcanza - a.dura * 60)}.` : '');
+  const on = E.loca != null; for (const b of [$('#locaYa'), $('#locaYa2'), $('#locaYa3')]) { const s = seguroLoca.b === b; b.disabled = !canciones.length; b.classList.toggle('seguro', s); pon(b, s ? (on ? '¿Terminarla? Toca otra vez' : '¿Seguro? Toca otra vez') : on ? 'Terminar' : '¡Arrancar ya!'); }
   const n = a.lista.length, hora = `${a.hora % 12 || 12}:${String(a.minuto).padStart(2, '0')} ${a.hora >= 12 ? 'p. m.' : 'a. m.'}`;
-  $('#locaResumen').textContent = [n ? `${n} ${n === 1 ? 'canción' : 'canciones'}` : 'Sin lista todavía', a.programada && `empieza a las ${hora}`].filter(Boolean).join(' · ');
+  $('#locaResumen').textContent = [n ? `${n} ${n === 1 ? 'canción' : 'canciones'}, unos ${enPalabras(alcanza)}` : 'Sin lista todavía', a.programada && `empieza a las ${hora}`].filter(Boolean).join(' · ');
   pon($('#abrirLoca i'), icono('lado')); pon($('#cerrarLoca'), icono('quita'));
   pon($('#locaCurva'), a.lista.map(r => { const c = porRuta.get(r); return `<i style="--e:${c ? c.energia * 10 : 0}%"></i>`; }).join('')); $('#locaCurva').hidden = n < 2;
   $('#locaCarpeta').hidden = !a.carpeta; $('#locaCarpeta span').textContent = `Carpeta: ${a.carpeta ?? ''}`; pon($('#sinCarpeta'), icono('quita')); $('#carpetaLoca').textContent = a.carpeta ? 'Cambiar carpeta' : 'Elegir carpeta';
@@ -285,14 +340,14 @@ function papelillo() {
 
 /* ---------- Biblioteca: solo se crean las filas que se ven ---------- */
 const lista = $('#lista'), alto = $('#alto'), FILA = 56;
-let vista = [], por = 'bpm', reves = false, eligiendo = false;
+let brilla = null, vista = [], por = 'bpm', reves = false, eligiendo = false;
 try { [por, reves] = JSON.parse(localStorage.orden); } catch { /* primera vez, o sin almacenamiento */ }
 function filtrar() {
   const b = llano($('#buscar').value.trim());
-  vista = canciones.filter(c => !b || llano(`${c.artista} ${c.titulo}`).includes(b));
-  vista.sort((x, y) => por === 'titulo' ? x.titulo.localeCompare(y.titulo, 'es') : por === 'energia' ? y.energia - x.energia : por === 'num' ? x.num - y.num || y.menor - x.menor || x.bpm - y.bpm : x.bpm - y.bpm || x.num - y.num);
+  vista = canciones.filter(c => !b || llano(`${c.artista} ${c.titulo} ${c.genero ?? ''}`).includes(b));
+  vista.sort((x, y) => por === 'titulo' ? x.titulo.localeCompare(y.titulo, 'es') : por === 'genero' ? !x.genero - !y.genero || (x.genero ?? '').localeCompare(y.genero ?? '', 'es') || x.bpm - y.bpm : por === 'energia' ? y.energia - x.energia : por === 'num' ? x.num - y.num || y.menor - x.menor || x.bpm - y.bpm : x.bpm - y.bpm || x.num - y.num);
   if (reves) vista.reverse();
-  document.querySelectorAll('#cab button').forEach(x => {
+  document.querySelectorAll('#cab [data-o]').forEach(x => {
     const si = x.dataset.o === por; x.classList.toggle('si', si); x.setAttribute('aria-pressed', si);
     pon(x.querySelector('i'), si ? icono(reves !== (por === 'energia') ? 'baja' : 'sube') : '');
   });
@@ -304,26 +359,63 @@ function filas() {
   $('#cuantas').textContent = eligiendo ? E.ajustes.lista.length : canciones.length || '';
   const i0 = Math.max(0, Math.floor(top / FILA) - 3), i1 = Math.min(vista.length, Math.ceil((top + ver) / FILA) + 3), sono = new Set(E.yaSonaron), enL = new Set(E.ajustes.lista);
   alto.style.height = Math.max(vista.length * FILA, 60) + 'px';
+  visibles = vista.slice(i0, i1).map(c => c.ruta); if (visibles.some(r => !caras.has(r))) pedirCaras();
+  const yas = canciones.filter(c => sono.has(c.ruta) && c.ruta !== E.sonando).length; $('#sonaron').hidden = eligiendo || !yas;
+  pon($('#sonaron'), olvidar ? '¿Que puedan volver a sonar?' : `${yas} ya ${yas === 1 ? 'sonó' : 'sonaron'}`);
   pon(alto, vista.slice(i0, i1).map((c, k) => {
     const s = c.ruta === E.sonando, y = sono.has(c.ruta) && !s, l = enL.has(c.ruta);
-    const sub = [c.artista, c.prende && `prendió ${c.prende}`, c.enfria && `enfrió ${c.enfria}`, y && 'ya sonó'].filter(Boolean).map(esc).concat(l && !eligiendo ? '<b class="marca">hora loca</b>' : []).join(' · ');
-    return `<div class="can${s ? ' suena' : ''}${y ? ' sono' : ''}" data-r="${esc(c.ruta)}" style="transform:translateY(${(i0 + k) * FILA}px)"><span class="dos"><strong>${esc(c.titulo)}</strong><small>${sub}</small></span><span class="bpm">${Math.round(c.bpm)}</span>${tono(c)}<span class="ene" title="Energía ${c.energia.toFixed(0)} de 10" style="--e:${c.energia * 10}%"></span><span class="dur tenue">${reloj(c.duracion)}</span><span class="acc">${eligiendo ? `<button class="toca${l ? ' si' : ''}" data-q="loca" aria-pressed="${l}" aria-label="${l ? 'Quitar de' : 'Agregar a'} la hora loca: ${esc(c.titulo)}">${l ? icono('listo') : ''}</button>` : `<button class="sig" data-q="sig">Siguiente</button><button class="mas" data-q="mas" aria-label="Más opciones">${icono('mas')}</button>`}</span></div>`;
+    const sub = [c.artista, c.genero, c.prende && `prendió ${c.prende}`, c.enfria && `enfrió ${c.enfria}`].filter(Boolean).map(esc).concat(y ? '<b class="ya">Ya sonó</b>' : []).concat(l && !eligiendo ? '<b class="marca">hora loca</b>' : []).join(' · ');
+    return `<div class="can${s ? ' suena' : ''}${brilla?.ruta === c.ruta && performance.now() < brilla.hasta ? ' brilla' : ''}${y ? ' sono' : ''}" data-r="${esc(c.ruta)}" style="transform:translateY(${(i0 + k) * FILA}px)"><button class="car" data-q="ya" title="Ponerla ya" aria-label="Poner ya: ${esc(c.titulo)}" ${s ? 'disabled' : ''}>${cara(c.ruta)}<i>${icono('play')}</i></button><span class="dos"><strong>${esc(c.titulo)}</strong><small>${sub}</small></span><span class="bpm">${Math.round(c.bpm)}</span>${tono(c)}<span class="ene" title="Energía ${c.energia.toFixed(0)} de 10" style="--e:${c.energia * 10}%"></span><span class="dur tenue">${reloj(c.duracion)}</span><span class="acc">${eligiendo ? `<button class="toca${l ? ' si' : ''}" data-q="loca" aria-pressed="${l}" aria-label="${l ? 'Quitar de' : 'Agregar a'} la hora loca: ${esc(c.titulo)}">${l ? icono('listo') : ''}</button>` : pideYa === c.ruta ? '<button class="seguro" data-q="ya">¿Ponerla ya?</button>' : `<button class="sig" data-q="sig">Siguiente</button><button class="mas" data-q="mas" aria-label="Más opciones">${icono('mas')}</button>`}</span></div>`;
   }).join('') || (canciones.length ? '<p class="nada">Ninguna canción coincide con la búsqueda.</p>' : '<p class="nada">Tu música va a aparecer aquí.</p>'));
 }
+let olvidar = 0;
+$('#sonaron').title = 'Estas no vuelven a salir en Qué sigue. Toca para empezar de nuevo.';
+$('#sonaron').onclick = () => {
+  clearTimeout(olvidar); if (olvidar) { olvidar = 0; orden('olvidar_sonadas'); return; }
+  olvidar = setTimeout(() => { olvidar = 0; filas(); }, 5000); filas();
+};
+/** Lleva la lista hasta la canción que está sonando. */
+function irASuena() {
+  if (!E?.sonando) return;
+  if (!vista.some(c => c.ruta === E.sonando)) { $('#buscar').value = ''; filtrar(); }
+  const i = vista.findIndex(c => c.ruta === E.sonando); if (i < 0) return;
+  const suelta = getComputedStyle(lista).overflowY === 'visible', caja = suelta ? document.scrollingElement : lista, ver = suelta ? innerHeight : lista.clientHeight;
+  const meta = Math.max(0, i * FILA - (ver - FILA) / 2 + (suelta ? lista.getBoundingClientRect().top + scrollY : 0)), falta = meta - caja.scrollTop;
+  // Si está lejísimos, salta cerca y solo desliza el último tramo.
+  if (Math.abs(falta) > ver * 3) caja.scrollTop = meta - Math.sign(falta) * ver * 1.5;
+  caja.scrollTo({ top: meta, behavior: calma.matches ? 'auto' : 'smooth' });
+  brilla = { ruta: E.sonando, hasta: performance.now() + 1600 }; filas();
+}
+$('#irSuena').onclick = irASuena;
 lista.addEventListener('scroll', () => E && filas(), { passive: true }); addEventListener('scroll', () => E && filas(), { passive: true });
 
 /* ---------- Órdenes ---------- */
-const menu = $('#menu');
+const menu = $('#menu'), GENEROS = ['Vallenato', 'Salsa', 'Merengue', 'Reguetón', 'Champeta', 'Cumbia', 'Bachata', 'Guaracha', 'Popular', 'Ranchera', 'Electrónica', 'Pop', 'Rock', 'Balada'];
+/** Poner una canción ya. Si hay música sonando pide un segundo toque, para que un dedo mal puesto no corte la fiesta. */
+let pideYa = null, relojYa = 0;
+function ponerYa(ruta) {
+  clearTimeout(relojYa);
+  if (ruta === E.sonando) return;
+  if (E.sonando && !E.pausado && pideYa !== ruta) { pideYa = ruta; relojYa = setTimeout(() => { pideYa = null; filas(); }, 5000); filas(); return; }
+  pideYa = null; orden('elegir', { ruta, ya: true }); filas();
+}
 function abrirMenu(ruta, x, y) {
   const c = porRuta.get(ruta), ops = [['Poner ya', 'elegir', { ruta, ya: true }], ['Que sea la siguiente', 'elegir', { ruta, ya: false }], [E.ajustes.lista.includes(ruta) ? 'Quitar de la hora loca' : 'Agregar a la hora loca', 'loca_poner', { ruta }]];
   if (c.bpm * 2 <= 240) ops.push([`El ritmo real es el doble (${Math.round(c.bpm * 2)})`, 'bpm', { ruta, doble: true }]);
   if (c.bpm / 2 >= 40) ops.push([`El ritmo real es la mitad (${Math.round(c.bpm / 2)})`, 'bpm', { ruta, doble: false }]);
+  if (E.yaSonaron.includes(ruta) && ruta !== E.sonando) ops.push(['Que pueda volver a sonar', 'olvidar_sonadas', { ruta }]);
+  ops.push([c.genero ? `Género: ${c.genero}` : 'Poner género', () => llenarMenu([[c.artista ? `Para todo ${c.artista}` : 'Género'], ...GENEROS.map(g => [g, 'genero', { ruta, genero: g }]), ['Lo que diga el archivo', 'genero', { ruta, genero: '' }]], x, y)]);
   ops.push(['Quitar de la biblioteca', 'quitar', { ruta }]);
-  menu.replaceChildren(...ops.map(([t, q, a]) => { const b = document.createElement('button'); b.textContent = t; b.onclick = () => { menu.hidden = true; orden(q, a); }; return b; }));
-  menu.hidden = false; const w = menu.offsetWidth, h = menu.offsetHeight, px = Math.max(8, Math.min(x, innerWidth - w - 8)), py = Math.max(8, Math.min(y, innerHeight - h - 8));
-  menu.style.cssText = `left:${px}px;top:${py}px;--ox:${x - px}px;--oy:${y - py}px`; menu.firstChild.focus({ focusVisible: false });
+  llenarMenu(ops, x, y);
 }
-addEventListener('pointerdown', e => { if (!menu.contains(e.target)) menu.hidden = true; });
+function llenarMenu(ops, x, y, cols = ops.length > 10 ? 2 : 1, de = null) {
+  menu.de = de; menu.style.setProperty('--cols', cols); menu.className = cols > 2 ? 'cuadro' : '';
+  menu.replaceChildren(...ops.map(([t, q, a, si]) => { const b = document.createElement(q ? 'button' : 'p'); b.textContent = t; if (si) b.setAttribute('aria-current', 'true'); if (q) b.onclick = () => { if (typeof q === 'function') return q(); menu.hidden = true; orden(q, a); }; return b; }));
+  menu.hidden = false; const w = menu.offsetWidth, h = menu.offsetHeight, px = Math.max(8, Math.min(x, innerWidth - w - 8)), py = Math.max(8, Math.min(y, innerHeight - h - 8));
+  menu.style.cssText = `left:${px}px;top:${py}px;--cols:${cols};--ox:${x - px}px;--oy:${y - py}px`; (menu.querySelector('[aria-current]') ?? menu.querySelector('button')).focus({ focusVisible: false });
+}
+addEventListener('pointerdown', e => { if (!menu.contains(e.target) && !menu.de?.contains(e.target)) menu.hidden = true; });
+menu.onkeydown = e => { const v = [...menu.querySelectorAll('button')], c = +menu.style.getPropertyValue('--cols') || 1, d = { ArrowDown: c, ArrowUp: -c, ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); v[Math.max(0, Math.min(v.length - 1, v.indexOf(document.activeElement) + d))].focus(); } };
 /* ---------- Panel de la hora loca: entra desde la derecha ---------- */
 function cajon(si) {
   document.body.classList.toggle('abierto', si); $('#cajon').inert = !si; $('#abrirLoca').setAttribute('aria-expanded', si);
@@ -344,10 +436,11 @@ $('#elegirLoca').onclick = () => elegirLoca(!eligiendo); $('#listo').onclick = (
 alto.onclick = e => {
   if (eligiendo) { const ruta = e.target.closest('.can')?.dataset.r; if (ruta) orden('loca_poner', { ruta }); return; }
   const b = e.target.closest('button'), r = e.target.closest('.can')?.dataset.r; if (!b || !r) return;
-  if (b.dataset.q === 'sig') { volar(r, b.closest('.can')); orden('elegir', { ruta: r, ya: false }); }
+  if (b.dataset.q === 'ya') { if (e.detail < 2) ponerYa(r); }
+  else if (b.dataset.q === 'sig') { volar(r, b.closest('.can')); orden('elegir', { ruta: r, ya: false }); }
   else { const k = b.getBoundingClientRect(); abrirMenu(r, k.right, k.bottom); }
 };
-alto.ondblclick = e => { const r = e.target.closest('.can')?.dataset.r; if (r && !eligiendo && !e.target.closest('button')) orden('elegir', { ruta: r, ya: true }); };
+alto.ondblclick = e => { const r = e.target.closest('.can')?.dataset.r; if (r && !eligiendo && !e.target.closest('.acc') && pideYa !== r) ponerYa(r); };
 alto.oncontextmenu = e => { const r = e.target.closest('.can')?.dataset.r; e.preventDefault(); if (r && !eligiendo) abrirMenu(r, e.clientX, e.clientY); };
 $('#sugerencias').onclick = e => { if (e.target.closest('[data-soltar]')) return void orden('soltar'); const b = e.target.closest('.sug'); if (b) { volar(b.dataset.r, b); orden('elegir', { ruta: b.dataset.r, ya: false }); } };
 $('#locaLista').onclick = e => { const b = e.target.closest('button'), ruta = e.target.closest('li')?.dataset.r; if (b) +b.dataset.m ? orden('loca_mover', { ruta, hacia: +b.dataset.m }) : orden('loca_poner', { ruta }); };
@@ -360,31 +453,41 @@ function votar(prendio, conOnda) {
 }
 $('#prendio').onclick = () => votar(true, true); $('#enfrio').onclick = () => votar(false, true);
 $('#aviso').onclick = () => orden('avisos');
-$('#locaYa').onclick = $('#locaYa2').onclick = e => { const r = e.currentTarget.getBoundingClientRect(); origen = [r.left + r.width / 2, r.top + r.height / 2]; orden(E.loca != null ? 'loca_fin' : 'loca_ya'); };
+// Arrancar o terminar la hora loca por error daña la fiesta: hay que tocar dos veces, y un doble toque rápido no cuenta.
+$('#verLista').onclick = () => cajon(true);
+$('#locaYa').onclick = $('#locaYa2').onclick = $('#locaYa3').onclick = e => {
+  const b = e.currentTarget, t = performance.now();
+  if (seguroLoca.b !== b) { seguroLoca = { b, t }; pintar(); setTimeout(() => { if (seguroLoca.b === b && seguroLoca.t === t) { seguroLoca = {}; pintar(); } }, 5000); return; }
+  if (t - seguroLoca.t < 600) return;
+  seguroLoca = {}; const r = e.currentTarget.getBoundingClientRect(); origen = [r.left + r.width / 2, r.top + r.height / 2]; orden(E.loca != null ? 'loca_fin' : 'loca_ya');
+};
 $('#carpetaLoca').onclick = () => pedir('carpeta_loca').then(tic, console.error); $('#sinCarpeta').onclick = () => orden('loca_sin_carpeta');
 $('#ordenar').onclick = () => orden('loca_ordenar'); $('#prendidas').onclick = () => orden('loca_prendidas');
 document.querySelectorAll('.agregar button').forEach(b => b.onclick = () => pedir('agregar', { carpeta: b.dataset.que === 'carpeta' }).then(tic, console.error));
 const ajuste = (clave, valor) => orden('ajuste', { clave, valor });
 for (const id of ['volumen', 'mezcla']) { const s = $('#' + id); s.oninput = () => { s.moviendo = true; ajuste(id, +s.value); }; s.onchange = () => s.moviendo = false; }
 for (const id of ['automatico', 'programada']) $('#' + id).onchange = e => ajuste(id, e.target.checked);
-for (const id of ['dura', 'corte']) $('#' + id).onchange = e => { e.target.blur(); ajuste(id, +e.target.value); };
-$('#m').onchange = e => { e.target.blur(); ajuste('minuto', +e.target.value); };
-$('#h').onchange = $('#ap').onchange = e => { e.target.blur(); ajuste('hora', +$('#h').value + +$('#ap').value); };
+const abrirSel = (id, v, cols, f) => $('#' + id).onclick = e => { const b = e.currentTarget, k = b.getBoundingClientRect(); if (!menu.hidden && menu.de === b) { menu.hidden = true; return; } llenarMenu(v.map(([x, t]) => [String(t), () => { menu.hidden = true; b.value = x; f(x); b.focus({ focusVisible: false }); }, null, x === b.value]), k.left, k.bottom + 4, cols, b); };
+abrirSel('dura', DURA, 1, x => ajuste('dura', x)); abrirSel('corte', CORTE, 1, x => ajuste('corte', x));
+abrirSel('m', MINUTOS, 4, x => ajuste('minuto', x)); abrirSel('h', HORAS, 4, x => ajuste('hora', x + $('#ap').value));
+$('#ap').onclick = e => { const b = e.currentTarget; b.value = 12 - b.value; ajuste('hora', $('#h').value + b.value); };
 $('#rumbo').onclick = e => { const b = e.target.closest('button'); if (b) ajuste('rumbo', b.dataset.v); };
 $('#cab').onclick = e => { const o = e.target.closest('button')?.dataset.o; if (o) { reves = por === o && !reves; por = o; try { localStorage.orden = JSON.stringify([por, reves]); } catch { /* sin almacenamiento */ } lista.scrollTop = 0; filtrar(); } };
 $('#buscar').oninput = () => { lista.scrollTop = 0; filtrar(); };
 addEventListener('keydown', e => {
-  if (e.key === 'Escape') { if (!menu.hidden) menu.hidden = true; else if (!$('#aspecto').hidden) aspecto(false); else if (eligiendo) elegirLoca(false); else if (document.body.classList.contains('abierto')) cajon(false); return; }
-  if (e.target.matches('input[type=search],select') || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+  if (e.key === 'Escape') { if (!menu.hidden) menu.hidden = true; else if (!$('#tele').hidden) $('#tele').hidden = true; else if (!$('#aspecto').hidden) aspecto(false); else if (eligiendo) elegirLoca(false); else if (document.body.classList.contains('abierto')) cajon(false); return; }
+  if (e.target.matches('input[type=search]') || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
   const k = e.key.toLowerCase();
   if (k === ' ' && !e.target.matches('button,input')) { e.preventDefault(); orden('alternar'); }
-  else if (k === 'p') votar(true); else if (k === 'e') votar(false); else if (k === 'f') $('#fps').hidden = !$('#fps').hidden;
+  else if (/^[0-9]$/.test(k) && E?.loca != null) lanzar(FX[(+k + 9) % 10][0]);
+  else if (k === 'p') votar(true); else if (k === 'e') votar(false); else if (k === 's') irASuena(); else if (k === 'f') $('#fps').hidden = !$('#fps').hidden;
 });
 
 /* ---------- Apariencia ---------- */
 const gusto = { pista: 'polvo', letra: 'funnel' };
 try { Object.assign(gusto, JSON.parse(localStorage.gusto2 ?? '{}')); } catch { /* primera vez, o sin almacenamiento */ }
 function vestir() {
+  if (gusto.pista !== 'plana' && !ESCENA.MODOS.includes(gusto.pista)) gusto.pista = 'polvo';
   const m = ESCENA.poner(gusto.pista, $('#gl')); document.body.dataset.letra = gusto.letra;
   for (const [id, v] of [['#aPista', m ?? 'plana'], ['#aLetra', gusto.letra]]) document.querySelectorAll(id + ' button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v));
   document.fonts.ready.then(() => D.forEach(d => d.altoT = d.h.offsetHeight));
@@ -434,3 +537,18 @@ function medir(dt) {
   $('#fps').textContent = `${(1000 / m).toFixed(0)} cuadros por segundo · el peor 1 %: ${o[Math.floor(o.length * .99)].toFixed(0)} ms`;
 }
 tic();
+
+/* ---------- Control desde el teléfono ---------- */
+async function tele(poner) {
+  let d; try { d = await pedir('telefono', { poner: poner ?? null }); } catch (e) { $('#teleTxt').textContent = e; return; }
+  $('#telePoner').textContent = d.prendido ? 'Apagar y desconectar teléfonos' : 'Prender';
+  $('#telePoner').onclick = () => tele(!d.prendido);
+  $('#teleTxt').textContent = !d.prendido ? 'Maneja la música desde el celular, sin instalar nada. El teléfono y este computador deben estar en la misma red.'
+    : !d.red ? 'Este computador no está en ninguna red. Conéctalo a un wifi, o a los datos compartidos del teléfono.' : 'Apunta la cámara del teléfono al código. Solo entra quien lo escanee.';
+  $('#teleUrl').textContent = d.red ? d.url : '';
+  if (!d.red) { $('#teleQr').innerHTML = ''; return; }
+  let p = ''; for (let i = 0; i < d.puntos.length; i++) if (d.puntos[i] === '1') p += `M${i % d.lado + 3} ${Math.floor(i / d.lado) + 3}h1v1h-1z`;
+  $('#teleQr').innerHTML = `<svg viewBox="0 0 ${d.lado + 6} ${d.lado + 6}" shape-rendering="crispEdges" role="img" aria-label="Código para el teléfono"><path fill="#fff" d="M0 0h${d.lado + 6}v${d.lado + 6}H0z"/><path fill="#0f1c1e" d="${p}"/></svg>`;
+}
+$('#telefono').onclick = () => { const t = $('#tele'); t.hidden = !t.hidden; $('#telefono').setAttribute('aria-expanded', !t.hidden); if (!t.hidden) { aspecto(false); tele(); } };
+addEventListener('pointerdown', e => { if (!$('#tele').contains(e.target) && !$('#telefono').contains(e.target)) { $('#tele').hidden = true; $('#telefono').setAttribute('aria-expanded', false); } });

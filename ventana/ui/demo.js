@@ -17,6 +17,7 @@ if (!window.__TAURI__) window.DEMO = (() => {
     ruta: 'demo' + i, titulo, artista, bpm, num, menor: !!menor, camelot: num + (menor ? 'A' : 'B'), tono: tonos[num][menor ? 0 : 1],
     energia, duracion: 170 + Math.floor(r() * 70), prende: [0, 0, 2, 0, 3, 1][i] || 0, enfria: i === 3 ? 1 : 0,
   }));
+  const GEN = ['Vallenato', 'Cumbia', 'Salsa', 'Balada', 'Champeta', 'Electrónica', 'Electrónica', 'Pop', 'Merengue', 'Merengue', 'Electrónica', 'Merengue', 'Vallenato', 'Cumbia', '', 'Electrónica']; bib.forEach((c, i) => c.genero = GEN[i]);
   const de = x => bib.find(c => c.ruta === x);
   const ondas = {};
   const onda = c => ondas[c.ruta] ??= (() => {
@@ -32,9 +33,10 @@ if (!window.__TAURI__) window.DEMO = (() => {
     const frases = []; for (let k = 0; k * 16 * g < c.duracion; k++) frases.push([k * 16 * g, k % 2 ? .15 : .85]);
     return { ruta: c.ruta, hz, todo, graves, golpes: Array.from({ length: Math.floor(c.duracion / g) }, (_, k) => k * g), frases, mini, duracion: c.duracion };
   })();
-  const A = { automatico: true, mezcla: 10, volumen: .9, rumbo: 'Mantener', programada: false, hora: 0, minuto: 0, dura: 60, corte: 90, lista: ['demo8', 'demo9', 'demo11'] };
+  const A = { automatico: true, mezcla: 10, volumen: .9, rumbo: 'Mantener', anima: true, programada: false, hora: 0, minuto: 0, dura: 60, corte: 90, lista: ['demo8', 'demo9', 'demo11'] };
   const E = { rev: 1, sonando: 'demo0', siguiente: null, yaSonaron: ['demo0'], voto: null, avisos: ['Demostración sin sonido, con canciones inventadas'], progreso: [0, 0], loca: null,
     decks: [{ ruta: 'demo0', seg: 61.3, vel: 1, sonando: true }, { ruta: null, seg: 0, vel: 1, sonando: false }], activo: 0, cruce: 0, mezclando: false, pausado: false, nivel: .5, cita: null, mezclarYa: false };
+  let fx = null; E.voces = ['Saludo de la tía'];
   let mano = false, t0 = 0, mz = null;
   const puntuar = (a, c) => {
     const v = [.5, 1, 2].map(m => a.bpm * m / c.bpm).sort((x, y) => Math.abs(Math.log(x)) - Math.abs(Math.log(y)))[0], d = Math.abs(v - 1);
@@ -94,12 +96,16 @@ if (!window.__TAURI__) window.DEMO = (() => {
       saltar: () => { E.decks[a.deck].seg = a.seg; E.cita = null; }, avisos: () => E.avisos = [],
       quitar: () => { if (a.ruta !== E.sonando) { bib.splice(bib.indexOf(de(a.ruta)), 1); E.rev++; if (i >= 0) l.splice(i, 1); } },
       bpm: () => { de(a.ruta).bpm *= a.doble ? 2 : .5; E.rev++; },
-      loca_ya: () => { E.loca = A.dura * 60; E.mezclarYa = true; mano = false; E.pausado = false; }, loca_fin: () => E.loca = null,
+      loca_ya: () => { E.loca = A.dura * 60 || 600; E.mezclarYa = true; mano = false; E.pausado = false; }, loca_fin: () => E.loca = null,
       loca_poner: () => i >= 0 ? l.splice(i, 1) : l.push(a.ruta),
       loca_sin_carpeta: () => { A.carpeta = null; A.lista = l.filter(r => !['demo13', 'demo4'].includes(r)); },
       loca_mover: () => { const j = Math.max(0, Math.min(l.length - 1, i + a.hacia)); [l[i], l[j]] = [l[j], l[i]]; },
       loca_ordenar: () => l.sort((x, y) => de(x).energia - de(y).energia),
       loca_prendidas: () => bib.filter(c => c.prende > c.enfria && !l.includes(c.ruta)).forEach(c => l.push(c.ruta)),
+      efecto: () => { if (a.nombre === 'bajos') E.sinBajos = !E.sinBajos; else { const n = { subida: 5, repetir: 2.5, eco: 2.5, freno: 2.5 }[a.nombre]; if (n) fx = { k: a.nombre, t: performance.now(), n: n * 1000 }; } },
+      voz: () => {}, voz_quitar: () => E.voces.splice(a.cual, 1),
+      olvidar_sonadas: () => E.yaSonaron = a.ruta ? E.yaSonaron.filter(x => x !== a.ruta) : [E.sonando],
+      genero: () => { const c = de(a.ruta); bib.filter(x => x.artista === c.artista).forEach(x => x.genero = a.genero); E.rev++; },
       ajuste: () => A[a.clave] = a.valor,
     })[que]?.();
   };
@@ -107,10 +113,18 @@ if (!window.__TAURI__) window.DEMO = (() => {
     if (cmd === 'biblioteca') return { rev: E.rev, canciones: structuredClone(bib) };
     if (cmd === 'onda') { const d = E.decks[x.deck]; return d.ruta ? onda(de(d.ruta)) : null; }
     if (cmd === 'orden') return orden(x.que, x.a);
+    if (cmd === 'caratula') { // Portadas inventadas, solo para la demostración.
+      const i = parseInt(x.ruta.replace(/\D/g, '')) || 0; if (i % 7 === 6) return new ArrayBuffer(0);
+      const h = i * 67 % 360, f = [`<circle cx="50" cy="54" r="${20 + i % 4 * 6}" fill="hsl(${h + 40},85%,62%)"/>`, `<path d="M0 100 50 ${20 + i % 5 * 8} 100 100z" fill="hsl(${h + 60},80%,60%)"/>`, `<path d="M0 60q25-40 50 0t50 0v40H0z" fill="hsl(${h + 180},70%,60%)"/>`][i % 3];
+      const b = new TextEncoder().encode(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="hsl(${h},55%,32%)"/>${f}</svg>`); b.tipo = 'image/svg+xml'; return b;
+    }
+    if (cmd === 'agregar_voz') { E.voces.push('Mi voz ' + (E.voces.length + 1)); return; }
+    if (cmd === 'telefono') { if (x.poner != null) E.tel = x.poner; if (!E.tel) return { prendido: false }; const l = 25, z = (i, j, a, b) => Math.max(Math.abs(i - a), Math.abs(j - b)); return { prendido: true, red: true, url: 'En la app verás aquí la dirección', lado: l, puntos: Array.from({ length: l * l }, (_, q) => { const i = Math.floor(q / l), j = q % l, d = Math.min(z(i, j, 3, 3), z(i, j, 3, l - 4), z(i, j, l - 4, 3)); return d < 5 ? +(d < 2 || d === 3) : (i * 7 + j * 13 + i * j) % 3 ? 0 : 1; }).join('') }; }
     if (cmd === 'version_nueva') return null;
     if (cmd === 'carpeta_loca') { A.carpeta = 'Hora Loca'; ['demo13', 'demo4'].forEach(r => A.lista.includes(r) || A.lista.push(r)); return; }
     if (cmd === 'agregar') { E.avisos = ['Esto es una demostración: en la app aquí eliges tu música.']; return; }
-    paso();
+    paso(); if (fx && performance.now() - fx.t > fx.n) fx = null; E.fx = fx && [fx.k, (performance.now() - fx.t) / fx.n];
+    E.cola = E.loca != null ? A.lista.filter(r => !E.yaSonaron.includes(r)) : null;
     let falta = null;
     if (A.programada) { const h = new Date(); h.setHours(A.hora, A.minuto, 0, 0); if (h <= Date.now()) h.setDate(h.getDate() + 1); falta = (h - Date.now()) / 1000; }
     return structuredClone({ ...E, ajustes: A, proximaLoca: falta, hayPrendidas: bib.some(c => c.prende > c.enfria && !A.lista.includes(c.ruta)) });

@@ -86,6 +86,9 @@ pub struct Cancion {
     pub titulo: String,
     pub artista: String,
     pub duracion: f32,
+    /// Género escrito en el archivo. `None`: todavía no se ha mirado.
+    #[serde(default)]
+    pub genero: Option<String>,
     pub a: Analisis,
 }
 
@@ -184,6 +187,7 @@ pub fn analizar_archivo(ruta: &Path) -> Result<Cancion, String> {
         titulo: no_vacio(etiquetas.titulo).unwrap_or(tit),
         artista: no_vacio(etiquetas.artista).unwrap_or(art),
         duracion: mono.len() as f32 / sr,
+        genero: Some(etiquetas.genero.unwrap_or_default()),
         a,
     })
 }

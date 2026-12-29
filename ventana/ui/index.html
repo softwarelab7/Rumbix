@@ -15,6 +15,7 @@
     <button data-que="canciones">Agregar canciones</button>
   </div>
   <button id="verAspecto" aria-expanded="false" aria-controls="aspecto">Apariencia</button>
+    <button id="telefono" aria-expanded="false">Teléfono</button>
   <button id="nueva" class="fuerte" hidden></button>
   <p id="aviso" role="status"></p>
   <p id="cuenta"></p>
@@ -24,8 +25,8 @@
 <section id="escena" aria-label="Lo que suena">
   <canvas id="gl" aria-hidden="true"></canvas>
   <canvas id="lienzo"></canvas>
-  <div class="deck" id="d0"><h2></h2><p class="datos"></p></div>
-  <div class="deck" id="d1"><h2></h2><p class="datos"></p></div>
+  <div class="deck" id="d0"><span class="car"></span><h2></h2><p class="datos"></p></div>
+  <div class="deck" id="d1"><span class="car"></span><h2></h2><p class="datos"></p></div>
   <p id="vacio"></p>
 </section>
 
@@ -40,15 +41,23 @@
   <label class="desliza">Mezcla de <output id="mezclaTxt"></output> <input type="range" id="mezcla" min="3" max="20" step="1"></label>
 </section>
 
+<section id="pads" aria-label="Efectos de la hora loca" hidden>
+  <div class="cuentaLoca"><small>Hora loca</small><b id="quedaLoca"></b></div>
+  <div class="tira" id="padFx"></div>
+  <div class="tira" id="padVoz"></div>
+  <button id="locaYa3" class="loca"></button>
+</section>
+
 <main>
   <section id="biblioteca" aria-label="Tu música">
     <div class="titulo">
       <h3><span id="tituloLista">Tu música</span> <small id="cuantas"></small></h3>
+      <button id="sonaron" hidden></button>
       <button id="listo" class="loca" hidden>Listo</button>
       <input type="search" id="buscar" placeholder="Buscar" aria-label="Buscar en tu música">
     </div>
     <div class="cab" id="cab">
-      <span>Ordenar por</span><button data-o="titulo">Nombre<i></i></button><button data-o="bpm">BPM<i></i></button><button data-o="num">Tono<i></i></button><button data-o="energia">Energía<i></i></button>
+      <span>Ordenar por</span><button data-o="titulo">Nombre<i></i></button><button data-o="bpm">BPM<i></i></button><button data-o="num">Tono<i></i></button><button data-o="energia">Energía<i></i></button><button data-o="genero">Género<i></i></button><button id="irSuena" title="Ir a la canción que está sonando (tecla S)"></button>
     </div>
     <div id="lista" tabindex="-1"><div id="alto"></div></div>
   </section>
@@ -56,9 +65,11 @@
   <aside>
     <section id="sigue">
       <div class="titulo">
-        <h3>Qué sigue</h3>
-        <label class="casilla"><input type="checkbox" id="automatico"><span></span>Mezcla automática</label>
+        <h3 id="tituloSigue">Qué sigue</h3>
+        <label class="casilla" id="lAnima" hidden title="Mete efectos solo, en los cambios de la canción"><input type="checkbox" id="anima"><span></span>Rumbix anima</label>
+        <label class="casilla" id="lAuto"><input type="checkbox" id="automatico"><span></span>Mezcla automática</label>
       </div>
+      <button id="verLista" hidden>Cambiar la lista</button>
       <p class="tenue pregunta">¿Cómo sigue la fiesta?</p>
       <div class="rumbo" id="rumbo" role="group" aria-label="¿Cómo sigue la fiesta?">
         <i></i><button data-v="Calmar">Más suave</button><button data-v="Mantener">Igual</button><button data-v="Subir">Más movida</button>
@@ -78,13 +89,14 @@
   <div class="ajustes">
     <div class="fila">
       <label class="casilla"><input type="checkbox" id="programada"><span></span>Empieza sola a las</label>
-      <span class="hora"><select id="h" aria-label="Hora"></select>:<select id="m" aria-label="Minutos"></select><select id="ap" aria-label="a. m. o p. m."><option value="0">a. m.</option><option value="12">p. m.</option></select></span>
+      <span class="hora"><button class="sel" id="h" aria-haspopup="true" aria-label="Hora"></button>:<button class="sel" id="m" aria-haspopup="true" aria-label="Minutos"></button><button class="sel" id="ap" aria-label="a. m. o p. m."></button></span>
     </div>
     <div class="fila">
-      <label>Dura <select id="dura"></select></label>
-      <label>Cada canción <select id="corte"></select></label>
+      <span class="campo">Dura <button class="sel" id="dura" aria-haspopup="true"></button></span>
+      <span class="campo">Cada canción <button class="sel" id="corte" aria-haspopup="true"></button></span>
     </div>
   </div>
+  <p id="cuenta2"></p>
   <div class="fila" id="locaBotones">
     <button id="carpetaLoca">Elegir carpeta</button>
     <button id="elegirLoca">Elegir canciones</button>
@@ -99,9 +111,17 @@
 
 <section id="aspecto" aria-label="Apariencia" hidden>
   <h3>La pista</h3>
-  <div class="opciones" id="aPista"><button data-v="polvo">Polvo de luz<small>Miles de partículas</small></button><button data-v="barras">Barras<small>Limpia, con luz y reflejo</small></button><button data-v="laca">Laca<small>Pintura gruesa y brillante</small></button><button data-v="relieve">Relieve<small>Una cordillera de sonido</small></button><button data-v="plana">Plana<small>La de antes, más liviana</small></button></div>
+  <div class="opciones" id="aPista"><button data-v="polvo">Polvo de luz<small>Miles de partículas</small></button><button data-v="barras">Barras<small>Limpia, con luz y reflejo</small></button><button data-v="relieve">Relieve<small>Una cordillera de sonido</small></button><button data-v="plana">Plana<small>La de antes, más liviana</small></button></div>
   <h3>La letra</h3>
   <div class="opciones" id="aLetra"><button data-v="funnel">Funnel<small>Suave y actual</small></button><button data-v="host">Host<small>Limpia y directa</small></button><button data-v="cartel">Cartel<small>Alta, de concierto</small></button><button data-v="pico">Picó<small>La de antes</small></button></div>
+</section>
+
+<section id="tele" aria-label="Control desde el teléfono" hidden>
+  <h3>Control desde el teléfono</h3>
+  <p id="teleTxt"></p>
+  <div id="teleQr"></div>
+  <p id="teleUrl"></p>
+  <button id="telePoner"></button>
 </section>
 
 <div id="arranque" aria-hidden="true"><svg></svg></div>

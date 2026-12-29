@@ -45,9 +45,17 @@ así que la verificación en dos pasos de la cuenta sigue siendo indispensable.
 - La mezcla espera el comienzo de la próxima **frase** (bloque de unos 16 golpes) para que el cambio suene natural.
   Con «Mezclar ya» ves cuántos segundos faltan; tócalo otra vez para que entre de inmediato.
   Las rayitas bajo la onda marcan las frases: entre más alta, más cambia la canción ahí.
-- **Apariencia** cambia cómo se ve la pista (Polvo de luz, Barras, Laca, Relieve o Plana) y la letra. Si tu equipo va lento, usa **Plana**.
+- **Apariencia** cambia cómo se ve la pista (Polvo de luz, Barras, Relieve o Plana) y la letra. Si tu equipo va lento, usa **Plana**.
 - **¿Cómo sigue la fiesta?** Más suave, Igual o Más movida: cambia cuánto pesa la energía al escoger la siguiente.
 - El **tono** sale en turquesa cuando pega con la canción que suena.
+- **Hora loca en vivo**: efectos sobre la música (subida, repetir, eco, freno, sin bajos), sonidos y audios tuyos, con teclas 1 a 0.
+  Con «Rumbix anima» los mete solo en los cambios de frase. Arrancarla o terminarla pide dos toques.
+- **Control desde el teléfono**: botón Teléfono, se escanea el código y se maneja desde el navegador, en la misma red.
+  Viene apagado. Solo entra quien tenga el código, y desde ahí no se puede borrar nada.
+- **No repite**: lo que ya sonó en la fiesta no vuelve a salir en Qué sigue, aunque cierres la app. Pasadas 8 horas empieza de cero.
+- **Carpetas al día**: si copias, mueves o borras canciones, Rumbix se da cuenta solo.
+- **Género y carátula**: salen del archivo o de la carpeta, sin internet. El género se puede corregir por artista.
+- **La que suena** (tecla S) lleva la lista hasta la canción que está sonando.
 - **Prendió** (tecla P) y **Enfrió** (tecla E): dile a la app cómo respondió la gente a lo que suena.
   Lo recuerda de una fiesta a otra. Toca de nuevo el mismo botón para quitar el voto.
 - **Hora loca** se abre como un panel desde la derecha: arma la lista (en la ventana nueva, con **Elegir canciones**; en la anterior, con **+ Loca**), pon la hora y marca «Empieza sola a las».

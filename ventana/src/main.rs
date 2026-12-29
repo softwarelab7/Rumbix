@@ -1,13 +1,16 @@
 //! Ventana de Rumbix en Tauri. La pantalla (carpeta `ui`) solo pinta y manda órdenes:
 //! todo lo que decide y suena sigue en el motor de Rust.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use chrono::Local;
+mod control;
+
 use rumbix::analisis::Cancion;
 use rumbix::audio::EXTENSIONES;
 use rumbix::dj::{self, Dj};
+use rumbix::genero;
 use rumbix::motor::{self, Motor};
 use rumbix::sugerir::{self, Rumbo};
 use serde_json::{Value, json};
@@ -16,7 +19,8 @@ use tauri::{DragDropEvent, State, WindowEvent};
 /// Puntos por segundo de la onda detallada.
 const ONDA_HZ: u32 = 60;
 
-struct App {
+#[derive(Clone)]
+pub struct App {
     dj: Arc<Mutex<Dj>>,
     motor: Arc<Mutex<Motor>>,
     /// Se abrió desde el paquete de Fedora. Se mira al arrancar: después de actualizar ya no se sabe.
@@ -29,12 +33,16 @@ fn ficha(c: &Cancion, d: &Dj) -> Value {
         "ruta": c.ruta, "titulo": c.titulo, "artista": c.artista, "duracion": c.duracion,
         "bpm": c.a.bpm, "camelot": c.a.tonalidad.camelot(), "tono": c.a.tonalidad.nombre(),
         "num": c.a.tonalidad.numero(), "menor": c.a.tonalidad.menor,
-        "energia": c.a.energia, "prende": v.prende, "enfria": v.enfria,
+        "genero": genero::de(c, &d.ajustes.generos), "energia": c.a.energia, "prende": v.prende, "enfria": v.enfria,
     })
 }
 
 #[tauri::command]
 fn biblioteca(app: State<App>) -> Value {
+    biblioteca_de(&app)
+}
+
+fn biblioteca_de(app: &App) -> Value {
     let d = app.dj.lock().unwrap();
     json!({ "rev": d.revision, "canciones": d.biblioteca.iter().map(|c| ficha(c, &d)).collect::<Vec<_>>() })
 }
@@ -42,6 +50,10 @@ fn biblioteca(app: State<App>) -> Value {
 /// Lo que cambia todo el tiempo. La pantalla lo pide varias veces por segundo.
 #[tauri::command]
 fn estado(app: State<App>) -> Value {
+    estado_de(&app)
+}
+
+fn estado_de(app: &App) -> Value {
     let d = app.dj.lock().unwrap();
     let ahora = Local::now();
     let mut sug: Vec<Value> = d
@@ -68,17 +80,20 @@ fn estado(app: State<App>) -> Value {
         "siguiente": d.siguiente.as_ref().map(|s| &s.0),
         "sugerencias": sug,
         "mezclarYa": d.mezclar_ya,
-        "yaSonaron": d.ya_sonaron,
+        "yaSonaron": d.noche.sonaron.keys().collect::<Vec<_>>(),
         "voto": d.voto,
         "avisos": d.avisos,
         "progreso": [d.progreso.hechas, d.progreso.total],
+        "cola": d.loca.as_ref().map(|l| l.faltan.iter().take(6).collect::<Vec<_>>()),
+        "quedanLoca": d.loca.as_ref().map(|l| l.faltan.len()),
+        "voces": a.voces.iter().map(|v| &v.nombre).collect::<Vec<_>>(),
         "loca": d.loca.as_ref().map(|l| (l.fin - ahora).num_seconds()),
         "proximaLoca": d.proxima_loca.map(|t| (t - ahora).num_seconds()),
         "hayPrendidas": !d.mas_prendidas(1).is_empty(),
         "ajustes": {
             "automatico": a.automatico, "mezcla": a.mezcla, "volumen": a.volumen, "rumbo": a.rumbo,
             "programada": a.loca.programada, "hora": a.loca.hora, "minuto": a.loca.minuto,
-            "dura": a.loca.dura_min, "corte": a.loca.corte, "lista": a.loca.lista,
+            "dura": a.loca.dura_min, "corte": a.loca.corte, "lista": a.loca.lista, "anima": a.loca.anima,
             "carpeta": a.loca.carpeta.as_ref().map(|c| c.rsplit('/').next().unwrap_or(c)),
         },
     });
@@ -98,6 +113,8 @@ fn estado(app: State<App>) -> Value {
     e["mezclando"] = json!(m.en_transicion());
     e["pausado"] = json!(m.pausado);
     e["nivel"] = json!(m.nivel);
+    e["fx"] = json!(m.efectos.ahora());
+    e["sinBajos"] = json!(m.efectos.sin_bajos);
     e["cita"] = json!(m.cita.map(|c| json!({ "en": c.en, "pedida": c.pedida, "falta": m.falta_cita() })));
     e
 }
@@ -116,14 +133,42 @@ fn onda(app: State<App>, deck: usize) -> Option<Value> {
                  "golpes": c.a.golpes, "frases": frases, "mini": c.a.onda, "duracion": c.duracion }))
 }
 
+/// Carátula reducida, en JPEG. Vacía si la canción no trae.
+#[tauri::command(async)]
+fn caratula(app: State<App>, ruta: String) -> tauri::ipc::Response {
+    tauri::ipc::Response::new(caratula_de(&app, &ruta))
+}
+
+fn caratula_de(app: &App, ruta: &str) -> Vec<u8> {
+    // Solo canciones de la biblioteca: la pantalla no puede pedir cualquier archivo.
+    let esta = app.dj.lock().unwrap().buscar(ruta).is_some();
+    let v = esta.then(|| std::panic::catch_unwind(|| reducir(&rumbix::audio::caratula(Path::new(ruta))?)).ok().flatten());
+    v.flatten().unwrap_or_default()
+}
+
+fn reducir(datos: &[u8]) -> Option<Vec<u8>> {
+    let mut l = image::ImageReader::new(std::io::Cursor::new(datos)).with_guessed_format().ok()?;
+    let mut limites = image::Limits::default();
+    limites.max_alloc = Some(128 * 1024 * 1024);
+    l.limits(limites);
+    let img = l.decode().ok()?.thumbnail(220, 220).to_rgb8();
+    let mut v = vec![];
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut v, 84).encode_image(&img).ok()?;
+    Some(v)
+}
+
 /// Todas las órdenes de la pantalla. Devuelve error si algo viene mal escrito.
 #[tauri::command]
 fn orden(app: State<App>, que: String, a: Value) -> Result<(), String> {
+    ordenar(&app, &que, a)
+}
+
+fn ordenar(app: &App, que: &str, a: Value) -> Result<(), String> {
     let texto = |k: &str| a[k].as_str().map(str::to_string).ok_or(format!("falta {k}"));
     let numero = |k: &str| a[k].as_f64().filter(|n| n.is_finite()).ok_or(format!("falta {k}"));
     let si = |k: &str| a[k].as_bool().ok_or(format!("falta {k}"));
     let mut d = app.dj.lock().unwrap();
-    match que.as_str() {
+    match que {
         "alternar" => {
             let p = app.motor.lock().unwrap().pausado;
             d.alternar(&app.motor, p);
@@ -142,6 +187,25 @@ fn orden(app: State<App>, que: String, a: Value) -> Result<(), String> {
         "avisos" => d.avisos.clear(),
         "quitar" => d.quitar(&texto("ruta")?),
         "bpm" => d.corregir_bpm(&texto("ruta")?, if si("doble")? { 2.0 } else { 0.5 }),
+        "olvidar_sonadas" => d.olvidar_sonadas(a["ruta"].as_str()),
+        "genero" => d.poner_genero(&texto("ruta")?, &texto("genero")?),
+        "efecto" => {
+            let n = texto("nombre")?;
+            let mut m = app.motor.lock().unwrap();
+            if n == "bajos" {
+                m.efectos.sin_bajos = !m.efectos.sin_bajos;
+            } else {
+                m.efecto(&n);
+            }
+        }
+        "voz" => dj::tocar_voz(app.dj.clone(), app.motor.clone(), numero("cual")? as usize),
+        "voz_quitar" => {
+            let i = numero("cual")? as usize;
+            if i < d.ajustes.voces.len() {
+                d.ajustes.voces.remove(i);
+                d.guardar_ajustes = true;
+            }
+        }
         "loca_ya" => {
             d.iniciar_loca(Local::now());
             app.motor.lock().unwrap().pausado = false;
@@ -194,7 +258,11 @@ fn orden(app: State<App>, que: String, a: Value) -> Result<(), String> {
                 "programada" => s.loca.programada = si("valor")?,
                 "hora" => s.loca.hora = numero("valor")?.clamp(0.0, 23.0) as u32,
                 "minuto" => s.loca.minuto = numero("valor")?.clamp(0.0, 59.0) as u32,
-                "dura" => s.loca.dura_min = numero("valor")?.clamp(5.0, 240.0) as u32,
+                "dura" => {
+                    let n = numero("valor")?;
+                    s.loca.dura_min = if n < 1.0 { 0 } else { n.clamp(5.0, 240.0) as u32 };
+                }
+                "anima" => s.loca.anima = si("valor")?,
                 "corte" => s.loca.corte = numero("valor")?.clamp(0.0, 300.0) as u32,
                 otra => return Err(format!("ajuste desconocido: {otra}")),
             }
@@ -221,6 +289,30 @@ async fn agregar(app: State<'_, App>, carpeta: bool) -> Result<(), String> {
         dj::agregar(app.dj.clone(), rutas);
     }
     Ok(())
+}
+
+/// La persona escoge audios suyos (una voz, un saludo) para lanzarlos en la fiesta.
+#[tauri::command]
+async fn agregar_voz(app: State<'_, App>) -> Result<(), String> {
+    let v = rfd::AsyncFileDialog::new().set_title("Tus voces y sonidos").add_filter("Audio", EXTENSIONES).pick_files().await;
+    let mut d = app.dj.lock().unwrap();
+    for f in v.unwrap_or_default() {
+        let ruta = f.path().to_string_lossy().into_owned();
+        let nombre = f.path().file_stem().map(|s| s.to_string_lossy().chars().take(24).collect()).unwrap_or_default();
+        if d.ajustes.voces.len() < 8 && !d.ajustes.voces.iter().any(|v| v.ruta == ruta) {
+            d.ajustes.voces.push(dj::Voz { nombre, ruta });
+        }
+    }
+    d.guardar_ajustes = true;
+    Ok(())
+}
+
+#[tauri::command]
+fn telefono(app: State<App>, poner: Option<bool>) -> Result<Value, String> {
+    if let Some(si) = poner {
+        control::poner(&app, si)?;
+    }
+    Ok(control::datos(&app))
 }
 
 #[tauri::command]
@@ -316,13 +408,21 @@ fn main() {
         dj::agregar(dj.clone(), rutas);
     }
 
-    dj::revisar_carpeta_loca(dj.clone());
+    dj::vigilar(dj.clone());
+    dj::completar_generos(dj.clone());
+
+    let app = App { dj: dj.clone(), motor, instalado };
+    if dj.lock().unwrap().ajustes.control
+        && let Err(e) = control::arrancar(&app)
+    {
+        dj.lock().unwrap().avisos.push(e);
+    }
 
     let soltar = dj.clone();
     let al_salir = dj.clone();
     tauri::Builder::default()
-        .manage(App { dj, motor, instalado })
-        .invoke_handler(tauri::generate_handler![biblioteca, estado, onda, orden, agregar, carpeta_loca, version_nueva, actualizar, reabrir])
+        .manage(app)
+        .invoke_handler(tauri::generate_handler![biblioteca, estado, onda, orden, agregar, carpeta_loca, caratula, agregar_voz, telefono, version_nueva, actualizar, reabrir])
         .on_window_event(move |_, e| {
             if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = e {
                 dj::agregar(soltar.clone(), paths.clone());

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Rumbix"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0f1c1e"><title>Rumbix</title>
+<style>
+:root{--fondo:#0f1c1e;--panel:#17292b;--alto:#223a3d;--texto:#fff1db;--tenue:#a9bdb9;--a:#ffb829;--b:#3fd6c4;--loca:#ff3f7f;--tinta:#0f1c1e}
+body.fiesta{--fondo:#9a0b3e;--panel:#7f0732;--alto:#5e0425;--tenue:#ffd3df;--loca:#ffb829}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+body{background:var(--fondo);color:var(--texto);font:16px/1.35 -apple-system,system-ui,sans-serif;padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 24px);max-width:520px;margin:auto;transition:background-color .3s;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+button,input{font:inherit;color:inherit;border:0;border-radius:12px;background:var(--alto)}button{min-height:52px;padding:0 14px;font-weight:650}button:active{transform:scale(.97)}button:disabled{opacity:.45}
+.cara{width:var(--l,48px);height:var(--l,48px);border-radius:8px;background:var(--alto) center/cover;flex:none;display:grid;place-items:center;color:var(--tenue);font-weight:700}
+#ya{display:flex;gap:16px;align-items:center}#ya .cara{--l:104px;font-size:40px}#ya h1{font-size:24px;line-height:1.1;color:var(--a);overflow-wrap:anywhere}#ya p{color:var(--tenue);margin-top:4px}
+#barra{height:5px;border-radius:3px;background:var(--alto);margin:14px 0;overflow:hidden}#barra i{display:block;height:100%;background:var(--a);transform-origin:0 0}
+.fila{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}#play{background:var(--texto);color:var(--tinta)}
+.seguro{background:var(--a)!important;color:var(--tinta)!important}#loca{background:var(--loca);color:var(--tinta);font-weight:800}
+h2{font-size:18px;margin:24px 0 8px;display:flex;justify-content:space-between;align-items:baseline}h2 b{font-variant-numeric:tabular-nums}
+.can{display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:8px;min-height:64px;background:var(--panel);margin-bottom:6px;font-weight:500}.can span{min-width:0;flex:1}.can strong,.can small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.can small{color:var(--tenue);font-size:14px}
+.can.va{background:var(--a);color:var(--tinta)}.can.va small{color:var(--tinta)}
+#pads{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}#pads button{min-height:64px;padding:0 6px}#pads .fx{background:var(--loca);color:var(--tinta)}#pads .si{background:var(--texto);color:var(--tinta)}
+input[type=range]{width:100%;height:44px;background:none;accent-color:var(--a)}input[type=search]{width:100%;height:48px;padding:0 14px;font-size:16px;-webkit-user-select:text;user-select:text}input::placeholder{color:var(--tenue)}
+#mal{position:fixed;inset:auto 16px calc(env(safe-area-inset-bottom) + 16px);padding:14px;border-radius:12px;background:var(--texto);color:var(--tinta);font-weight:600}[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<section id="ya"><div class="cara"></div><div><h1></h1><p></p></div></section><div id="barra"><i></i></div>
+<div class="fila"><button id="play"></button><button id="mezclar"></button><button id="prendio">Prendió</button><button id="enfrio">Enfrió</button></div>
+<label style="display:block;margin-top:12px">Volumen<input type="range" id="vol" min="0" max="1" step=".01"></label>
+<button id="loca" style="width:100%"></button>
+<section id="vivo" hidden><h2>Hora loca <b></b></h2><div id="pads"></div></section>
+<h2>Qué sigue</h2><div id="sigue"></div>
+<h2>Tu música</h2><input type="search" id="busca" placeholder="Buscar canción, artista o género"><div id="lista" style="margin-top:8px"></div>
+<p id="mal" hidden>Sin conexión con Rumbix. Revisa que el computador esté prendido y en la misma red.</p>
+<script>
+const $=s=>document.querySelector(s),K=new URLSearchParams(location.search).get('k')||'',H={'X-Rumbix':K},esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`),llano=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const reloj=s=>`${Math.floor(Math.max(0,s)/60)}:${String(Math.floor(Math.max(0,s)%60)).padStart(2,'0')}`;
+let E=null,rev=-1,can=[],por=new Map,seg={},moviendo=0;
+const pide=async u=>{const r=await fetch(u,{headers:H,signal:AbortSignal.timeout(4000)});if(!r.ok)throw Error(r.status);return r.json()};
+const orden=(que,a={})=>fetch('/orden',{method:'POST',headers:H,body:JSON.stringify({que,a})}).then(tic,()=>{$('#mal').hidden=false});
+const cara=c=>`<div class="cara" style="background-image:url('/caratula?k=${K}&n=${c.n}&v=${c.v}')"></div>`;
+const pon=(e,h)=>{if(e._h!==h){e._h=h;e.innerHTML=h}};
+// Lo que daña una fiesta pide dos toques.
+function seguro(b,f){const t=Date.now();if(seg.b===b.id+(b.dataset.r||'')){if(t-seg.t>450){seg={};f()}}else{seg={b:b.id+(b.dataset.r||''),t};setTimeout(()=>{if(seg.t===t){seg={};pinta()}},4000)}pinta()}
+let va=false;async function tic(){if(va)return;va=true;try{const n=await pide('/estado');if(n.rev!==rev){const b=await pide('/biblioteca');rev=b.rev;can=b.canciones.map((c,i)=>({...c,n:i,v:rev}));por=new Map(can.map(c=>[c.ruta,c]));buscar()}E=n;$('#mal').hidden=true;pinta()}catch{$('#mal').hidden=false}va=false}
+const FX=[['subida','Subida'],['repetir','Repetir'],['eco','Eco'],['freno','Freno'],['bajos','Sin bajos'],['corneta','Corneta'],['sirena','Sirena'],['bombazo','Bombazo'],['redoble','Redoble'],['laser','Láser'],['aplausos','Aplausos']];
+function pinta(){if(!E)return;const c=por.get(E.sonando),d=E.decks[E.activo],on=E.loca!=null;document.body.classList.toggle('fiesta',on);
+ pon($('#ya'),c?`${cara(c)}<div><h1>${esc(c.titulo)}</h1><p>${esc([c.artista,c.genero,Math.round(c.bpm)+' BPM'].filter(Boolean).join(' · '))}</p></div>`:'<div><h1>Nada sonando</h1><p>Dale Empezar o escoge una canción.</p></div>');
+ $('#barra i').style.transform=`scaleX(${c?Math.min(1,d.seg/c.duracion):0})`;
+ $('#play').textContent=!E.sonando?'Empezar':E.pausado?'Seguir':'Pausar';$('#mezclar').textContent=E.mezclando?'Mezclando…':E.cita?.pedida?`Entra en ${Math.ceil(E.cita.falta??0)} s`:'Mezclar ya';$('#mezclar').disabled=!E.sonando||E.mezclando;
+ $('#prendio').disabled=$('#enfrio').disabled=!c;$('#prendio').classList.toggle('seguro',!!c&&E.voto?.[0]===c.ruta&&E.voto[1]);$('#enfrio').classList.toggle('seguro',!!c&&E.voto?.[0]===c.ruta&&!E.voto[1]);
+ if(Date.now()-moviendo>800)$('#vol').value=E.ajustes.volumen;
+ const s=seg.b==='loca';$('#loca').textContent=s?'¿Seguro? Toca otra vez':on?'Terminar la hora loca':'Arrancar la hora loca';$('#loca').classList.toggle('seguro',s);$('#loca').disabled=!can.length;
+ $('#vivo').hidden=!on;if(on)$('#vivo b').textContent=reloj(E.loca);
+ pon($('#pads'),FX.map(([k,n],i)=>`<button data-k="${k}" class="${i<5?'fx':''} ${(k==='bajos'?E.sinBajos:E.fx?.[0]===k)?'si':''}">${n}</button>`).join('')+(E.voces||[]).map((n,i)=>`<button data-voz="${i}">${esc(n)}</button>`).join(''));
+ const v=[...new Set([E.siguiente,...(on&&E.cola?.length?E.cola:E.sugerencias.map(x=>x.ruta))].filter(Boolean))].slice(0,5).map(r=>por.get(r)).filter(Boolean);
+ pon($('#sigue'),v.map(c=>fila(c,c.ruta===E.siguiente?'va':'')).join('')||'<p style="color:var(--tenue)">Cuando algo esté sonando, aquí ves qué sigue.</p>')}
+const fila=(c,k)=>`<button class="can ${k}" data-r="${esc(c.ruta)}">${cara(c)}<span><strong>${esc(c.titulo)}</strong><small>${k==='va'?'Sigue esta · ':''}${esc([c.artista,c.genero].filter(Boolean).join(' · '))}</small></span><b>${Math.round(c.bpm)}</b></button>`;
+function buscar(){const b=llano($('#busca').value.trim());pon($('#lista'),b?can.filter(c=>llano(`${c.titulo} ${c.artista} ${c.genero}`).includes(b)).slice(0,30).map(c=>fila(c,'')).join('')||'<p>No encontré esa canción.</p>':'<p style="color:var(--tenue)">Escribe para encontrarla. La que toques queda de siguiente.</p>')}
+$('#busca').oninput=buscar;$('#play').onclick=()=>orden('alternar');$('#mezclar').onclick=()=>orden('mezclar');
+$('#prendio').onclick=()=>orden('votar',{ruta:E.sonando,prendio:true});$('#enfrio').onclick=()=>orden('votar',{ruta:E.sonando,prendio:false});
+let env=0;$('#vol').oninput=e=>{moviendo=Date.now();clearTimeout(env);const v=+e.target.value;env=setTimeout(()=>orden('ajuste',{clave:'volumen',valor:v}),60)};
+$('#loca').onclick=e=>seguro(e.currentTarget,()=>orden(E.loca!=null?'loca_fin':'loca_ya'));
+$('#pads').onclick=e=>{const b=e.target.closest('button');if(b)b.dataset.voz?orden('voz',{cual:+b.dataset.voz}):orden('efecto',{nombre:b.dataset.k})};
+for(const i of['#sigue','#lista'])$(i).onclick=e=>{const b=e.target.closest('.can');if(!b)return;orden('elegir',{ruta:b.dataset.r,ya:!E?.sonando});if(i==='#lista'){$('#busca').value='';buscar();scrollTo({top:0,behavior:'smooth'})}};
+const i=document.createElement('link');i.rel='apple-touch-icon';i.href='/icono.png?k='+K;document.head.append(i);
+tic();setInterval(()=>document.hidden||tic(),500);addEventListener('visibilitychange',()=>document.hidden||tic());
+</script></body></html>

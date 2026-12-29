@@ -7,6 +7,7 @@ use cpal::{FromSample, SampleFormat, SizedSample};
 
 use crate::analisis::Cancion;
 use crate::audio::Pista;
+use crate::efectos::{Efecto, Efectos};
 use crate::sugerir::{AJUSTE_MAX, velocidad};
 
 /// Duración de la transición cuando los ritmos no se pueden cuadrar.
@@ -94,6 +95,12 @@ pub struct Motor {
     pub corta: bool,
     /// Avisa que la mezcla programada ya arrancó.
     pub entro: bool,
+    pub efectos: Efectos,
+    /// Rumbix mete efectos solo, en los cambios de frase.
+    pub anima: bool,
+    anima_turno: usize,
+    /// Cuadros desde el último efecto automático.
+    anima_hace: f64,
     rate: f64,
 }
 
@@ -109,6 +116,10 @@ impl Motor {
             cita: None,
             corta: false,
             entro: false,
+            efectos: Efectos::nuevo(rate as f64),
+            anima: false,
+            anima_turno: 0,
+            anima_hace: 0.0,
             rate: rate as f64,
         }
     }
@@ -253,12 +264,61 @@ impl Motor {
         d.velocidad += (vel - d.velocidad) * 0.2;
     }
 
+    /// Lanza un efecto o un sonido por su nombre. Los efectos esperan al próximo golpe.
+    pub fn efecto(&mut self, nombre: &str) -> bool {
+        let Some(que) = Efecto::de(nombre) else { return self.efectos.sonido(nombre) };
+        let d = &self.decks[self.activo];
+        let Some(c) = d.cancion.as_ref().filter(|_| d.sonando) else { return false };
+        let (ahora, vel) = (d.segundos(), d.velocidad.max(0.5));
+        let golpe = 60.0 / bpm_en(c, ahora) / vel;
+        let falta = ((golpe_tras(c, ahora + 0.02) - ahora) / vel).min(golpe);
+        self.efectos.lanzar(que, golpe, falta);
+        true
+    }
+
+    /// Cada tanto, un efecto que termina o cae justo cuando la canción cambia de frase.
+    fn animar(&mut self, cuadros: usize) {
+        self.anima_hace += cuadros as f64 / self.rate;
+        if !self.anima || self.anima_hace < 22.0 || self.transicion.is_some() || !self.suena() {
+            return;
+        }
+        // La mezcla que viene ya es un momento: ahí no se mete nada.
+        if self.falta_cita().is_some_and(|f| f < 8.0) {
+            return;
+        }
+        let d = &self.decks[self.activo];
+        let Some(c) = &d.cancion else { return };
+        let (ahora, vel) = (d.segundos(), d.velocidad.max(0.5));
+        let golpe = 60.0 / bpm_en(c, ahora);
+        const TURNOS: [(&str, f64); 8] = [
+            ("subida", 8.0),
+            ("corneta", 0.0),
+            ("repetir", 4.0),
+            ("bombazo", 0.0),
+            ("eco", 4.0),
+            ("sirena", 0.0),
+            ("freno", 4.0),
+            ("aplausos", 0.0),
+        ];
+        let (que, antes) = TURNOS[self.anima_turno % TURNOS.len()];
+        let ventana = cuadros as f64 / self.rate * vel;
+        let meta = ahora + antes * golpe;
+        let toca = c.a.frases.iter().any(|f| (f.t as f64) >= meta && (f.t as f64) < meta + ventana);
+        if toca {
+            self.efecto(que);
+            self.anima_turno += 1;
+            self.anima_hace = 0.0;
+        }
+    }
+
     pub fn generar(&mut self, salida: &mut [[f32; 2]]) {
         if self.pausado {
             salida.fill([0.0; 2]);
             self.nivel = 0.0;
+            self.efectos.callar();
             return;
         }
+        self.animar(salida.len());
         if let Some(c) = self.cita
             && self.transicion.is_none()
             && self.suena()
@@ -322,6 +382,7 @@ impl Motor {
                 let t = self.transicion.take().unwrap();
                 self.decks[1 - t.hacia].sonando = false;
             }
+            let suma = self.efectos.pasar(suma);
             for c in 0..2 {
                 cuadro[c] = limitar(suma[c] * self.volumen);
                 pico = pico.max(cuadro[c].abs());

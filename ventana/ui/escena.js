@@ -2,7 +2,7 @@
 /* Las pistas en 3D/luz (WebGL2). app.js calcula posiciones y tiempos; aquí solo se dibuja.
    Si el equipo no tiene WebGL2, app.js sigue con el dibujo plano de siempre. */
 const ESCENA = (() => {
-  const N = 2048, ANTES = 512, MODOS = ['barras', 'laca', 'relieve', 'polvo'];
+  const N = 2048, ANTES = 512, MODOS = ['barras', 'relieve', 'polvo'];
   const cuerpo = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
 uniform sampler2D uT; uniform vec2 uR; uniform float uS, uK, uTi, uAg, uIz, uCr, uSe, uOla, uCal, uGolpe;
@@ -16,49 +16,6 @@ float costura(float x){ return uSe+uOla*(sin(x*.011+uTi*1.6)*.6+sin(x*.027-uTi*2
 `;
   const lleno = `#version 300 es
 void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2); gl_Position=vec4(p*2.-1.,0,1); }`;
-
-  /* 1. Laca: pintura gruesa y brillante. La onda es un relieve con luz de estudio. */
-  const laca = cuerpo + `out vec4 o;
-float bulto(int d, vec2 p, float cual){
-  vec4 s=son(d,p.x); float ant=smoothstep(10.,-260.,p.x-uAg);
-  float a=(cual<.5?s.b:s.a*.62)*uD[d].y*mix(1.,.55,ant)*(1.+.10*uE[d].y*exp(-abs(p.x-uAg)/90.))+(cual<.5?2.2:0.);
-  float bor=smoothstep(uIz-6.,uIz+46.,p.x); a*=bor; if(a<.6) return 0.;
-  float y=(p.y-uD[d].x)/a; float g=min(a,26.); return sqrt(max(0.,1.-y*y))*g;
-}
-float alto(vec2 p){
-  float se=costura(p.x); int d=p.y>se?1:0; float h=bulto(d,p,0.);
-  h=max(h, bulto(d,p,1.)*1.25);
-  float dx=(p.y-se); h+=exp(-dx*dx/60.)*(3.+uOla*.55);
-  float r=abs(p.x-uAg), v=uE[d].z*340.; h+=uCal*sin((r-v)*.16)*exp(-abs(r-v)/16.)*exp(-uE[d].z*3.2)*2.4*uE[d].x;
-  h+=(ruido(p*vec2(.013,.03)+uTi*.05)-.5)*5.;
-  return h;
-}
-void main(){
-  vec2 p=vec2(gl_FragCoord.x,uR.y*uK-gl_FragCoord.y)/uK; float e=1.1;
-  float se=costura(p.x); int d=p.y>se?1:0;
-  float h=alto(p), hx=alto(p+vec2(e,0))-alto(p-vec2(e,0)), hy=alto(p+vec2(0,e))-alto(p-vec2(0,e));
-  vec3 n=normalize(vec3(-hx/(2.*e),-hy/(2.*e),1.15));
-  vec3 L=normalize(vec3(-.45,-.75,.62)), V=vec3(0,0,1), M=normalize(L+V), r=reflect(-V,n);
-  vec3 c=mix(mix(uC[d],uTinta,.38),uC[d],uE[d].x);
-  float b0=bulto(d,p,0.), b1=bulto(d,p,1.);
-  float som=smoothstep(0.,16.,max(bulto(d,p+vec2(-7,-10),0.),0.));
-  vec3 base=c*(1.-.34*som*(1.-smoothstep(0.,2.,b0)));
-  vec3 negro=mix(uTinta*.55,uTinta*1.3,clamp(n.y*-.5+.5,0.,1.));
-  float ant=smoothstep(6.,-6.,p.x-uAg);
-  vec3 onda=mix(negro,mix(uTinta,c,.42),ant*.75);
-  vec3 col=mix(base,onda,smoothstep(.0,3.,b0));
-  vec3 nucleo=mix(c*1.12+.05,uCrema,.25+.5*uE[d].y*exp(-abs(p.x-uAg)/120.));
-  col=mix(col,mix(nucleo,c*.75,ant*.7),smoothstep(.0,2.5,b1));
-  float dif=max(dot(n,L),0.), esp=pow(max(dot(n,M),0.),90.);
-  float caja=smoothstep(.36,.42,-r.y)*smoothstep(.80,.70,-r.y)*smoothstep(-.75,-.5,-abs(r.x)); /* reflejo de una ventana */
-  float en=smoothstep(.5,4.,b0);
-  col*=mix(.80,.76,1.-en)+mix(.38,.18,en)*dif;
-  col+=vec3(1,.97,.9)*(esp*mix(.35,.95,en)+caja*mix(.05,.34,en));
-  col+=c*pow(1.-n.z,2.)*.55*en;
-  float ex=abs(p.y-se); col+=vec3(1,.97,.9)*exp(-ex*ex/3.)*.10*(1.+uOla*.12);
-  float an=length(p-vec2(uAg,mix(uD[0].x,uD[1].x,uCr))); col=mix(col,uAnillo,uAn>0.?(1.-uAn)*.75*exp(-pow((an-uAn*uR.x*.55)/22.,2.)):0.);
-  col+=(azar(p+fract(uTi))-.5)*.012; o=vec4(col,1);
-}`;
 
   /* Barras: cápsulas de luz sobre fondo oscuro, con su reflejo. Limpia y fácil de leer. */
   const barras = cuerpo + `uniform ivec2 uI; out vec4 o;
@@ -90,7 +47,7 @@ void main(){
   col+=(azar(p+fract(uTi))-.5)*.014; o=vec4(col,1);
 }`;
 
-  /* 2. Relieve: la música como una cordillera que pasa bajo la aguja. */
+  /* Relieve: la música como una cordillera que pasa bajo la aguja. */
   const MX = 420, MZ = 46;
   const relieveV = cuerpo + `uniform int uDk; out vec3 vN; out vec4 vP; out float vH; flat out int vD;
 float cima(int d,float x,float z){
@@ -131,7 +88,7 @@ void main(){
   for(int d=0;d<2;d++){ float y=(p.y-uD[d].x)/(uD[d].y*1.9), x=(p.x-uAg)/(uR.x*.42); c+=uC[d]*exp(-(x*x+y*y)*1.6)*(.05+.13*uE[d].x+.07*uE[d].y*uE[d].x); }
   c+=(azar(p+fract(uTi))-.5)*.018; o=vec4(c,1); }`;
 
-  /* 3. Polvo de luz: cada sonido son partículas; al pasar la aguja se sueltan. */
+  /* Polvo de luz: cada sonido son partículas; al pasar la aguja se sueltan. */
   const CAPAS = 26, SLOTS = 1536;
   const polvoV = cuerpo + `uniform int uDk; uniform ivec2 uI; out vec4 vC; out float vF;
 float h1(ivec2 p,float s){ uvec2 q=uvec2(p)*uvec2(1597334673u,3812015801u)+uint(s*977.); uint n=(q.x^q.y)*1597334673u; n^=n>>15; n*=2246822519u; n^=n>>13; return float(n&0xffffffu)/16777215.; }
@@ -187,13 +144,12 @@ void main(){
   }
   const crear = {
     barras: () => ({ a: programa(lleno, barras) }),
-    laca: () => ({ a: programa(lleno, laca) }),
     relieve: () => ({ f: programa(lleno, cieloF), a: programa(relieveV, relieveF) }),
     polvo: () => ({ f: programa(lleno, cieloF), a: programa(polvoV, polvoF) }),
   };
   const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
   function pintar(q) {
-    const c = gl.canvas, k = Math.min(devicePixelRatio || 1, modo === 'laca' ? 1.5 : 2), w = Math.round(q.W * k), h = Math.round(q.H * k);
+    const c = gl.canvas, k = Math.min(devicePixelRatio || 1, 2), w = Math.round(q.W * k), h = Math.round(q.H * k);
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     K = k; gl.viewport(0, 0, w, h);
     const I = [0, 0], uD = [], uE = [];
@@ -217,7 +173,7 @@ void main(){
     gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
     if (pr.f) { usar(pr.f); gl.drawArrays(gl.TRIANGLES, 0, 3); }
     usar(pr.a);
-    if (modo === 'laca' || modo === 'barras') gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (modo === 'barras') gl.drawArrays(gl.TRIANGLES, 0, 3);
     else if (modo === 'relieve') {
       gl.enable(gl.DEPTH_TEST); gl.clear(gl.DEPTH_BUFFER_BIT); const T = 2 * (MX + 1);
       for (const i of [0, 1]) if (q.decks[i].onda) { gl.uniform1i(pr.a.u.uDk, i); for (let f = 0; f < MZ; f++) gl.drawArrays(gl.TRIANGLE_STRIP, f * T, T); }

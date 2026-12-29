@@ -4,5 +4,7 @@
 pub mod analisis;
 pub mod audio;
 pub mod dj;
+pub mod efectos;
+pub mod genero;
 pub mod motor;
 pub mod sugerir;

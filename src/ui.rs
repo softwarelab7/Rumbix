@@ -621,7 +621,7 @@ impl Ventana {
             for c in &v[filas] {
                 let (r, resp) = ui.allocate_exact_size(vec2(ancho, 42.0), Sense::click());
                 let suena = d.sonando.as_ref().is_some_and(|s| s.ruta == c.ruta);
-                let sono = d.ya_sonaron.contains(&c.ruta) && !suena;
+                let sono = d.noche.sonaron.contains_key(&c.ruta) && !suena;
                 let encima = ui.rect_contains_pointer(r);
                 let p = ui.painter().clone();
                 if suena || encima {
