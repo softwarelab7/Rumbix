@@ -4,67 +4,63 @@
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Rumbix"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#1c1436"><title>Rumbix</title>
-<style>
-:root{--fondo:#1c1436;--panel:#2d2352;--alto:#45377a;--texto:#fff1db;--tenue:#c3b8e6;--a:#ffb829;--b:#3fd6c4;--loca:#ff3f7f;--tinta:#1c1436}
-body.fiesta{--fondo:#1d0410;--panel:#310d1e;--alto:#4d1a30;--tenue:#ffd3df;--loca:#ffb829}
-*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
-body{background:var(--fondo);color:var(--texto);font:16px/1.35 -apple-system,system-ui,sans-serif;padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 24px);max-width:520px;margin:auto;transition:background-color .3s;touch-action:manipulation;-webkit-user-select:none;user-select:none}
-button,input{font:inherit;color:inherit;border:0;border-radius:12px;background:var(--alto)}button{min-height:52px;padding:0 14px;font-weight:650}button:active{transform:scale(.97)}button:disabled{opacity:.45}
-.cara{width:var(--l,48px);height:var(--l,48px);border-radius:8px;background:var(--alto) center/cover;flex:none;display:grid;place-items:center;color:var(--tenue);font-weight:700}
-#ya{display:flex;gap:16px;align-items:center}#ya .cara{--l:104px;font-size:40px}#ya h1{font-size:24px;line-height:1.1;color:var(--a);overflow-wrap:anywhere}#ya p{color:var(--tenue);margin-top:4px}
-#barra{height:5px;border-radius:3px;background:var(--alto);margin:14px 0;overflow:hidden}#barra i{display:block;height:100%;background:var(--a);transform-origin:0 0}
-.fila{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}#play{background:var(--texto);color:var(--tinta)}
-.seguro{background:var(--a)!important;color:var(--tinta)!important}#loca{background:var(--loca);color:var(--tinta);font-weight:800}
-h2{font-size:18px;margin:24px 0 8px;display:flex;justify-content:space-between;align-items:baseline}h2 b{font-variant-numeric:tabular-nums}
-.can{display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:8px;min-height:64px;background:var(--panel);margin-bottom:6px;font-weight:500}.can span{min-width:0;flex:1}.can strong,.can small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.can small{color:var(--tenue);font-size:14px}
-.can.va{background:var(--a);color:var(--tinta)}.can.va small{color:var(--tinta)}
-#pads{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}#pads button{min-height:64px;padding:0 6px}#pads .fx{background:var(--loca);color:var(--tinta)}#pads .si{background:var(--texto);color:var(--tinta)}
-input[type=range]{width:100%;height:44px;background:none;accent-color:var(--a)}input[type=search]{width:100%;height:48px;padding:0 14px;font-size:16px;-webkit-user-select:text;user-select:text}input::placeholder{color:var(--tenue)}
-#mal{position:fixed;inset:auto 16px calc(env(safe-area-inset-bottom) + 16px);padding:14px;border-radius:12px;background:var(--texto);color:var(--tinta);font-weight:600}[hidden]{display:none!important}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
-</style></head><body>
-<section id="ya"><div class="cara"></div><div><h1></h1><p></p></div></section><div id="barra"><i></i></div>
-<div class="fila"><button id="play"></button><button id="mezclar"></button><button id="prendio">Prendió</button><button id="enfrio">Enfrió</button></div>
-<label style="display:block;margin-top:12px">Volumen<input type="range" id="vol" min="0" max="1" step=".01"></label>
-<button id="loca" style="width:100%"></button>
-<section id="vivo" hidden><h2>Hora loca <b></b></h2><div id="pads"></div></section>
-<section id="peds" hidden><h2>Pedidos <b></b></h2><div></div></section>
-<h2>Qué sigue</h2><div id="sigue"></div>
-<h2>Tu música</h2><input type="search" id="busca" placeholder="Buscar canción, artista o género"><div id="lista" style="margin-top:8px"></div>
-<p id="mal" hidden>Sin conexión con Rumbix. Revisa que el computador esté prendido y en la misma red.</p>
+<style>/*ESTILO*/</style></head><body>
+<div class="logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10171 1402" role="img" aria-label="Rumbix"><title>Rumbix</title><g transform="translate(0.0 1390.0) scale(1.0000)"><path d="M108.7 0H591V-475.4H1126Q1396.8 -475.4 1524.7 -588.9Q1652.6 -702.4 1652.6 -907.8Q1652.6 -1115.6 1531.8 -1232.8Q1410.9 -1350 1153.7 -1350H108.7ZM1158.3 0H1692.9L1211 -636L726.5 -628.6ZM591 -766.5V-1034H1005.7Q1094.1 -1034 1132.2 -1001.3Q1170.3 -968.7 1170.3 -899.3Q1170.3 -831.5 1132.9 -799Q1095.6 -766.5 1005.7 -766.5ZM2990 0H3357.2V-1178.8H2882V-196.9ZM2328.5 -1179H1852.3V-580.1Q1852.3 -291 1983.8 -140.5Q2115.2 10.1 2390.3 10.1Q2748.7 10.1 2932.9 -185.8Q3117.1 -381.6 3117.1 -526.7L2884.8 -634.7Q2884.8 -487.1 2785.6 -396.5Q2686.5 -305.9 2555.7 -305.9Q2438.8 -305.9 2383.6 -370.1Q2328.5 -434.2 2328.5 -611.9ZM3598.7 0H4075.3V-1012.8L3970.6 -1178.8H3598.7ZM4517.3 0H4993.5V-652.4Q4993.5 -892 4870.7 -1040.5Q4747.9 -1188.9 4466.9 -1188.9Q4210.7 -1188.9 4002.8 -1008.2Q3795 -827.5 3795 -652.9L4069.7 -582.3Q4069.7 -717 4142.6 -795Q4215.5 -872.9 4322.7 -872.9Q4420.1 -872.9 4468.7 -809.8Q4517.3 -746.7 4517.3 -604.1ZM5429.8 0H5905.9V-652.4Q5905.9 -890.6 5786.6 -1039.8Q5667.3 -1188.9 5386.5 -1188.9Q5130.3 -1188.9 4922.4 -1004Q4714.5 -819 4714.5 -652.9L4990.7 -582.3Q4990.7 -717 5062.9 -795Q5135.1 -872.9 5242.2 -872.9Q5339.7 -872.9 5384.7 -809.8Q5429.8 -746.7 5429.8 -604.1ZM6154.7 0H6603.1L6631.3 -167V-1570H6154.7ZM7114.1 8.1Q7405.3 8.1 7570.8 -148.5Q7736.4 -305 7736.4 -592.8Q7736.4 -880.7 7570.8 -1034.9Q7405.3 -1189 7114.1 -1189Q6833.9 -1189 6630 -1076.9Q6426.2 -964.7 6426.2 -866.4L6629.9 -665.6Q6629.9 -746.2 6731.1 -809.8Q6832.2 -873.5 6959 -873.5Q7100.1 -873.5 7176.6 -809.4Q7253 -745.3 7253 -590Q7253 -433.3 7176.6 -369.7Q7100.1 -306.1 6959 -306.1Q6832.2 -306.1 6731.1 -370Q6629.9 -433.9 6629.9 -516.4L6426.2 -313.2Q6426.2 -214.8 6630 -103.4Q6833.9 8.1 7114.1 8.1ZM7952.5 0H8429.6V-1179H7952.5ZM7952.5 -1564.5V-1276.6H8429.6V-1564.5Z" fill="var(--texto)"/><mask id="m8662-11781508" maskUnits="userSpaceOnUse" x="8297" y="-1544" width="2240" height="1910"><path d="M8297 -1544h2240v1910h-2240z" fill="#fff"/><path d="M8662.0 -182.7H8812.9C9416.4 -182.7 9416.4 -996.1 10020.0 -996.1H10170.9" fill="none" stroke="#000" stroke-width="511.6"/></mask><g mask="url(#m8662-11781508)"><path d="M8662.0 -996.1H8812.9C9416.4 -996.1 9416.4 -182.7 10020.0 -182.7H10170.9" fill="none" stroke-width="365.4" stroke="var(--logoA)"/></g><path d="M8662.0 -182.7H8812.9C9416.4 -182.7 9416.4 -996.1 10020.0 -996.1H10170.9" fill="none" stroke-width="365.4" stroke="var(--logoB)"/></g></svg></div>
+<div class="tarj"><div class="suena" data-s="suena"></div><div class="sigue" data-s="sigue"></div></div>
+<canvas id="mapa" aria-hidden="true"></canvas>
+<div class="d2"><span data-s="play"></span><span data-s="mez"></span></div>
+<div class="d2" data-s="voto"></div>
+<label class="vol">Volumen<input type="range" id="vol" min="0" max="1" step=".01"></label>
+<div data-s="hl"></div><div data-s="pads"></div>
+<h2>Pedidos <b data-s="np"></b></h2><div data-s="pedidos"></div>
+<h2>La cola <b data-s="nc"></b></h2><div data-s="cola"></div>
+<h2>Tu música</h2><input type="search" id="busca" placeholder="Buscar una canción" aria-label="Buscar una canción" autocomplete="off"><div data-s="lista"></div>
+<p id="aviso" role="status" hidden></p>
 <script>
-const $=s=>document.querySelector(s),K=new URLSearchParams(location.search).get('k')||'',H={'X-Rumbix':K},esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`),llano=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-const reloj=s=>`${Math.floor(Math.max(0,s)/60)}:${String(Math.floor(Math.max(0,s)%60)).padStart(2,'0')}`;
-let E=null,rev=-1,can=[],por=new Map,seg={},moviendo=0;
-const pide=async u=>{const r=await fetch(u,{headers:H,signal:AbortSignal.timeout(4000)});if(!r.ok)throw Error(r.status);return r.json()};
-const orden=(que,a={})=>fetch('/orden',{method:'POST',headers:H,body:JSON.stringify({que,a})}).then(tic,()=>{$('#mal').hidden=false});
-const cara=c=>`<div class="cara" style="background-image:url('/caratula?k=${K}&n=${c.n}&v=${c.v}')"></div>`;
-const pon=(e,h)=>{if(e._h!==h){e._h=h;e.innerHTML=h}};
-// Lo que daña una fiesta pide dos toques.
-function seguro(b,f){const t=Date.now();if(seg.b===b.id+(b.dataset.r||'')){if(t-seg.t>450){seg={};f()}}else{seg={b:b.id+(b.dataset.r||''),t};setTimeout(()=>{if(seg.t===t){seg={};pinta()}},4000)}pinta()}
-let va=false;async function tic(){if(va)return;va=true;try{const n=await pide('/estado');if(n.rev!==rev){const b=await pide('/biblioteca');rev=b.rev;can=b.canciones.map((c,i)=>({...c,n:i,v:rev}));por=new Map(can.map(c=>[c.ruta,c]));buscar()}E=n;$('#mal').hidden=true;pinta()}catch{$('#mal').hidden=false}va=false}
+const I={play:'<path d="M7 4.5v15l12-7.5z" fill="currentColor"/>',pausa:'<path d="M8 5v14M16 5v14" stroke-width="4"/>',fuego:'<path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-2 1-3.500 2-4.500.500 1.500 1.500 2 2 2C10 8 10.500 5.500 12 3z"/>',nieve:'<path d="M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9M9.500 4.500 12 7l2.500-2.500M9.500 19.500 12 17l2.500 2.500"/>',sube:'<path d="m6 14 6-6 6 6"/>',baja:'<path d="m6 10 6 6 6-6"/>',quita:'<path d="M7 7l10 10M17 7 7 17"/>'},ic=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],K=new URLSearchParams(location.search).get('k')||'',H={'X-Rumbix':K},esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`),llano=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const reloj=s=>`${Math.floor(Math.max(0,s)/60)}:${String(Math.floor(Math.max(0,s)%60)).padStart(2,'0')}`,min=s=>`${Math.max(1,Math.round(s/60))} min`;
+let E=null,rev=-1,can=[],por=new Map,seg=null,moviendo=0,busca='',ta=0,sin=0;const minis=new Map;
+const pide=async u=>{const r=await fetch(u,{headers:H,signal:AbortSignal.timeout(4000)});if(r.status===403)return location.reload();if(!r.ok)throw Error(r.status);return r.json()};
+function aviso(t,fijo){$('#aviso').textContent=t;$('#aviso').hidden=false;clearTimeout(ta);if(!fijo)ta=setTimeout(()=>$('#aviso').hidden=true,3500)}
+const orden=(que,a={})=>fetch('/orden',{method:'POST',headers:H,body:JSON.stringify({que,a})}).then(async r=>{if(!r.ok)aviso((await r.json().catch(()=>({}))).error||'No se pudo.');tic()},caida);
+const caida=()=>{sin=1;aviso('Sin conexión con Rumbix. Revisa que el computador esté prendido y en la misma red.',1)};
+// La letra va debajo de la carátula: si la canción no trae, se ve la letra.
+const cara=c=>`<span class="car">${esc((c.titulo||'?')[0])}<i style="background-image:url('/caratula?k=${K}&n=${c.n}&v=${c.v}')"></i></span>`;
+const falta=()=>{const c=por.get(E.sonando),m=E.decks[E.activo];return E.cita?E.cita.falta??0:c?Math.max(0,(c.duracion-m.seg)/(m.vel||1)-E.ajustes.mezcla):0};
+const cuando=r=>{let t=falta();for(const x of E.viene||[]){if(x===r)return t;t+=(por.get(x)?.duracion??0)-E.ajustes.mezcla}return null};
+const ficha=(r,rot,x='')=>{const c=por.get(r);return c?`${cara(c)}<span class="rot">${rot}</span><span class="tit">${esc(c.titulo)}</span><span class="ch">${esc(c.artista)}${x}</span>`:`<span class="rot">${rot}</span>`};
 const FX=[['subida','Subida'],['repetir','Repetir'],['eco','Eco'],['freno','Freno'],['bajos','Sin bajos'],['corneta','Corneta'],['sirena','Sirena'],['bombazo','Bombazo'],['redoble','Redoble'],['laser','Láser'],['aplausos','Aplausos']];
-function pinta(){if(!E)return;const c=por.get(E.sonando),d=E.decks[E.activo],on=E.loca!=null;document.body.classList.toggle('fiesta',on);
- pon($('#ya'),c?`${cara(c)}<div><h1>${esc(c.titulo)}</h1><p>${esc([c.artista,c.genero,Math.round(c.bpm)+' BPM'].filter(Boolean).join(' · '))}</p></div>`:'<div><h1>Nada sonando</h1><p>Dale Empezar o escoge una canción.</p></div>');
- $('#barra i').style.transform=`scaleX(${c?Math.min(1,d.seg/c.duracion):0})`;
- $('#play').textContent=!E.sonando?'Empezar':E.pausado?'Seguir':'Pausar';$('#mezclar').textContent=E.mezclando?'Mezclando…':E.cita?.pedida?`Entra en ${Math.ceil(E.cita.falta??0)} s`:'Mezclar ya';$('#mezclar').disabled=!E.sonando||E.mezclando;
- $('#prendio').disabled=$('#enfrio').disabled=!c;$('#prendio').classList.toggle('seguro',!!c&&E.voto?.[0]===c.ruta&&E.voto[1]);$('#enfrio').classList.toggle('seguro',!!c&&E.voto?.[0]===c.ruta&&!E.voto[1]);
- if(Date.now()-moviendo>800)$('#vol').value=E.ajustes.volumen;
- peds();const s=seg.b==='loca';$('#loca').textContent=s?'¿Seguro? Toca otra vez':on?'Terminar la hora loca':'Arrancar la hora loca';$('#loca').classList.toggle('seguro',s);$('#loca').disabled=!can.length;
- $('#vivo').hidden=!on;if(on)$('#vivo b').textContent=reloj(E.loca);
- pon($('#pads'),FX.map(([k,n],i)=>`<button data-k="${k}" class="${i<5?'fx':''} ${(k==='bajos'?E.sinBajos:E.fx?.[0]===k)?'si':''}">${n}</button>`).join('')+(E.voces||[]).map((n,i)=>`<button data-voz="${i}">${esc(n)}</button>`).join(''));
- const v=[...new Set([E.siguiente,...(on&&E.cola?.length?E.cola:E.sugerencias.map(x=>x.ruta))].filter(Boolean))].slice(0,5).map(r=>por.get(r)).filter(Boolean);
- pon($('#sigue'),v.map(c=>fila(c,c.ruta===E.siguiente?'va':'')).join('')||'<p style="color:var(--tenue)">Cuando algo esté sonando, aquí ves qué sigue.</p>')}
-function peds(){const P=[...(E.pedidos||[])].sort((a,b)=>b.votos-a.votos);$('#peds').hidden=!P.length;$('#peds b').textContent=P.length;pon($('#peds div'),P.map(p=>{const c=por.get(p.ruta);return c?`<div class="can">${cara(c)}<span><strong>${esc(c.titulo)}</strong><small>${esc([p.quien&&'la pide '+p.quien,p.votos>1&&'la quieren '+p.votos].filter(Boolean).join(' · ')||c.artista)}</small></span><button data-no="${p.id}" aria-label="No">✕</button></div><div class="fila" style="margin:-2px 0 12px"><button data-si="${p.id}" data-d="sigue" class="seguro">Que siga</button><button data-si="${p.id}" data-d="cola">A la cola</button></div>`:''}).join(''))}
-const fila=(c,k)=>`<button class="can ${k}" data-r="${esc(c.ruta)}">${cara(c)}<span><strong>${esc(c.titulo)}</strong><small>${k==='va'?'Sigue esta · ':''}${esc([c.artista,c.genero].filter(Boolean).join(' · '))}</small></span><b>${Math.round(c.bpm)}</b></button>`;
-function buscar(){const b=llano($('#busca').value.trim());pon($('#lista'),b?can.filter(c=>llano(`${c.titulo} ${c.artista} ${c.genero}`).includes(b)).slice(0,30).map(c=>fila(c,'')).join('')||'<p>No encontré esa canción.</p>':'<p style="color:var(--tenue)">Escribe para encontrarla. La que toques queda de siguiente.</p>')}
-$('#busca').oninput=buscar;$('#play').onclick=()=>orden('alternar');$('#mezclar').onclick=()=>orden('mezclar');
-$('#prendio').onclick=()=>orden('votar',{ruta:E.sonando,prendio:true});$('#enfrio').onclick=()=>orden('votar',{ruta:E.sonando,prendio:false});
-$('#peds').onclick=e=>{const b=e.target.closest('button');if(b)orden(b.dataset.si?'pedido_si':'pedido_no',{id:+(b.dataset.si||b.dataset.no),donde:b.dataset.d})};
-let env=0;$('#vol').oninput=e=>{moviendo=Date.now();clearTimeout(env);const v=+e.target.value;env=setTimeout(()=>orden('ajuste',{clave:'volumen',valor:v}),60)};
-$('#loca').onclick=e=>seguro(e.currentTarget,()=>orden(E.loca!=null?'loca_fin':'loca_ya'));
-$('#pads').onclick=e=>{const b=e.target.closest('button');if(b)b.dataset.voz?orden('voz',{cual:+b.dataset.voz}):orden('efecto',{nombre:b.dataset.k})};
-for(const i of['#sigue','#lista'])$(i).onclick=e=>{const b=e.target.closest('.can');if(!b)return;orden('elegir',{ruta:b.dataset.r,ya:!E?.sonando});if(i==='#lista'){$('#busca').value='';buscar();scrollTo({top:0,behavior:'smooth'})}};
+const S={
+ suena(){const c=por.get(E.sonando),m=E.decks[E.activo];return c?ficha(E.sonando,E.pausado?'En pausa':'Suena',`${c.artista?' · ':''}−${reloj((c.duracion-m.seg)/(m.vel||1))}`):`<span class="rot">Nada sonando</span><span class="tit">Dale Empezar</span>`},
+ sigue(){const f=falta();return ficha(E.siguiente,!E.sonando?'Después':E.mezclando?'Después':!E.siguiente?(E.ultimaPuesta===E.sonando?'Es la última':'Escogiendo'):!E.ajustes.automatico&&!E.cita?'Sigue, cuando mezcles':f<30?`Entra en ${reloj(f)}`:`Sigue en ${reloj(f)}`)},
+ play:()=>`<button class="play" data-q="alternar" ${can.length?'':'disabled'}>${ic(E.sonando&&!E.pausado&&!E.cerrada?'pausa':'play')}${E.cerrada?'Una más':!E.sonando?'Empezar':E.pausado?'Seguir':'Pausar'}</button>`,
+ mez:()=>`<button data-q="mezclar" ${!E.sonando||!E.siguiente||E.mezclando?'disabled':''}>${E.mezclando?'Mezclando…':E.cita?.pedida?`Entra en ${Math.ceil(E.cita.falta??0)} s`:'Mezclar ya'}</button>`,
+ voto(){const v=E.sonando&&E.voto?.[0]===E.sonando?E.voto[1]:null,d=E.sonando?'':'disabled';return`<button class="pre ${v===true?'si':''}" data-voto="1" ${d}>${ic('fuego')}Prendió</button><button class="enf ${v===false?'si':''}" data-voto="0" ${d}>${ic('nieve')}Enfrió</button>`},
+ np:()=>E.pedidos?.length||'',nc:()=>E.enCola?.length||'',
+ pedidos(){const P=[...(E.pedidos||[])].sort((a,b)=>b.votos-a.votos||a.id-b.id);return P.length?`<div class="lista">${P.map(p=>{const c=por.get(p.ruta);return c?`<div class="item">${cara(c)}<div><div class="n">${esc(c.titulo)}</div><div class="ch">${esc([p.quien&&`la pide ${p.quien}`,p.votos>1&&`la quieren ${p.votos}`].filter(Boolean).join(' · ')||c.artista)}</div></div><span></span><div class="ops"><button class="s" data-ped="${p.id}" data-d="sigue">Que siga</button><button class="c" data-ped="${p.id}" data-d="cola">A la cola</button><button data-ped="${p.id}" data-d="no" aria-label="No ponerla">${ic('quita')}</button></div></div>`:''}).join('')}</div>`:'<p class="nada">Nadie ha pedido todavía.</p>'},
+ cola(){const Q=E.enCola||[];return Q.length?`<div class="lista cola">${Q.map((r,i)=>{const c=por.get(r),t=cuando(r);return c?`<div class="item"><span class="num">${i+1}</span><div><div class="n">${esc(c.titulo)}</div><div class="ch">${t!=null&&E.sonando?`Entra en ${min(t)}`:esc(c.artista)}</div></div><span><button data-mv="-1" data-r="${esc(r)}" aria-label="Subir" ${i?'':'disabled'}>${ic('sube')}</button><button data-mv="1" data-r="${esc(r)}" aria-label="Bajar" ${i<Q.length-1?'':'disabled'}>${ic('baja')}</button><button data-mv="0" data-r="${esc(r)}" aria-label="Quitar de la cola">${ic('quita')}</button></span></div>`:''}).join('')}</div>`:'<p class="nada">La cola está vacía. Mientras tanto, escoge Rumbix.</p>'},
+ hl(){const on=E.loca!=null;return`<button class="hl ${seg?'seguro':''}" data-loca="1" ${can.length?'':'disabled'}><strong>${seg?'¿Seguro?':'Hora loca'}</strong>${seg?'Toca otra vez':on?`${reloj(E.loca)} · Terminar`:'Arrancar'}</button>`},
+ pads:()=>E.loca==null?'':`<div class="pads">${FX.map(([k,n],i)=>`<button data-fx="${k}" class="${i<5?'fx':''} ${(k==='bajos'?E.sinBajos:E.fx?.[0]===k)?'si':''}">${n}</button>`).join('')}${(E.voces||[]).map((n,i)=>`<button data-voz="${i}">${esc(n)}</button>`).join('')}</div>`,
+ lista(){const b=llano(busca.trim());if(!b)return'<p class="nada">Escribe el nombre, el artista o el género.</p>';const v=can.filter(c=>llano(`${c.titulo} ${c.artista} ${c.genero}`).includes(b)).slice(0,30);return v.length?`<div class="lista">${v.map(c=>`<div class="item">${cara(c)}<div><div class="n">${esc(c.titulo)}</div><div class="ch">${esc([c.artista,c.genero].filter(Boolean).join(' · '))}</div></div><b>${Math.round(c.bpm)}</b><div class="ops dos"><button class="s" data-el="${esc(c.ruta)}">${E.sonando?'Que siga':'Ponerla'}</button><button class="c" data-enc="${esc(c.ruta)}">A la cola</button></div></div>`).join('')}</div>`:'<p class="nada">No encontré esa canción.</p>'}};
+function pinta(){if(!E)return;document.body.classList.toggle('fiesta',E.loca!=null);document.body.dataset.act=E.activo;for(const e of $$('[data-s]')){const h=String(S[e.dataset.s]()??'');if(e._h!==h){e._h=h;e.innerHTML=h}}
+ const v=$('#vol');if(Date.now()-moviendo>800)v.value=E.ajustes.volumen;v.style.setProperty('--p',v.value*100+'%');mapa()}
+// Las dos canciones enteras, con el punto donde se cruzan.
+function mapa(){const c=$('#mapa'),A=por.get(E.sonando),W=c.clientWidth,H=c.clientHeight,k=Math.min(3,devicePixelRatio||1);if(!W)return;if(c.width!==Math.round(W*k)){c.width=Math.round(W*k);c.height=Math.round(H*k)}const g=c.getContext('2d');g.setTransform(k,0,0,k,0,0);g.clearRect(0,0,W,H);if(!A)return;
+ const B=E.mezclando?null:por.get(E.siguiente),mz=E.ajustes.mezcla,T=A.duracion+(B?B.duracion-mz:0),s=E.decks[E.activo].seg,est=getComputedStyle(document.body),col=n=>getComputedStyle($(n)).backgroundColor;
+ for(const[q,t0,cl]of[[A,0,col('.suena')],[B,A.duracion-mz,col('.sigue')]]){if(!q)continue;const m=minis.get(q.ruta);if(!m){minis.set(q.ruta,[]);pide('/mini?n='+q.n).then(v=>minis.set(q.ruta,v),()=>minis.delete(q.ruta));continue}if(!m.length)continue;
+  const w=q.duracion/T*W,x=t0/T*W;g.fillStyle=cl;for(let i=0;i<w/4;i++){const r=i*4/w,h=Math.max(1.5,m[Math.floor(r*m.length)]/255*(H/2-5));g.globalAlpha=q===A&&r<s/A.duracion?.35:1;g.fillRect(x+i*4,H/2-h,2.5,h*2)}}
+ g.globalAlpha=1;g.fillStyle=est.color;g.fillRect(Math.min(W-3,Math.max(0,s/T*W-1.5)),0,3,H)}
+let va=false;async function tic(){if(va)return;va=true;try{const n=await pide('/estado');if(n){if(n.rev!==rev){const b=await pide('/biblioteca');rev=b.rev;can=b.canciones.map((c,i)=>({...c,n:i,v:rev}));por=new Map(can.map(c=>[c.ruta,c]))}E=n;if(sin){sin=0;$('#aviso').hidden=true}pinta()}}catch{caida()}va=false}
+document.onclick=e=>{const b=e.target.closest('button');if(!b||!E)return;const d=b.dataset;
+ if(d.q)orden(d.q);else if(d.voto)orden('votar',{ruta:E.sonando,prendio:d.voto==='1'});else if(d.ped)orden(d.d==='no'?'pedido_no':'pedido_si',{id:+d.ped,donde:d.d});
+ else if(d.mv!=null){if(d.mv==='0')return orden('fila_quitar',{ruta:d.r});const v=[...E.enCola],i=v.indexOf(d.r),j=i+ +d.mv;if(i<0||j<0||j>=v.length)return;[v[i],v[j]]=[v[j],v[i]];orden('fila',{rutas:v})}
+ else if(d.el){orden('elegir',{ruta:d.el,ya:!E.sonando});aviso(E.sonando?'Listo, es la que sigue.':'Va sonando.')}else if(d.enc){orden('a_la_cola',{ruta:d.enc});aviso('Listo, quedó en la cola.')}
+ else if(d.fx)orden('efecto',{nombre:d.fx});else if(d.voz)orden('voz',{cual:+d.voz});
+ // La hora loca pide dos toques, y el segundo no puede ser un rebote del dedo.
+ else if(d.loca){const t=Date.now();if(seg&&t-seg>450){seg=null;orden(E.loca!=null?'loca_fin':'loca_ya')}else if(!seg){seg=t;setTimeout(()=>{if(seg===t){seg=null;pinta()}},4000)}pinta()}};
+$('#busca').oninput=e=>{busca=e.target.value;pinta()};
+let env=0;$('#vol').oninput=e=>{moviendo=Date.now();const v=+e.target.value;e.target.style.setProperty('--p',v*100+'%');clearTimeout(env);env=setTimeout(()=>orden('ajuste',{clave:'volumen',valor:v}),60)};
 const i=document.createElement('link');i.rel='apple-touch-icon';i.href='/icono.png?k='+K;document.head.append(i);
 tic();setInterval(()=>document.hidden||tic(),500);addEventListener('visibilitychange',()=>document.hidden||tic());
 </script></body></html>

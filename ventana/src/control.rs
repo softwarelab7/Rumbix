@@ -160,12 +160,21 @@ fn atender(app: &App, mut r: tiny_http::Request) {
         (d.ajustes.control, d.ajustes.clave.clone())
     };
     let vale = si && iguales(&k, &clave);
+    // Las letras no son secreto, y la hoja de estilo no puede mandar la clave.
+    if let Some(l) = camino.strip_prefix("/letra/") {
+        let v: &[u8] = match l {
+            "shoulders.woff2" => include_bytes!("../ui/shoulders.woff2"),
+            "instrument.woff2" => include_bytes!("../ui/instrument.woff2"),
+            _ => &[],
+        };
+        return responder(r, if v.is_empty() { 404 } else { 200 }, "font/woff2", v.to_vec());
+    }
     if camino == "/p" || camino.starts_with("/p/") {
         return invitado(app, r, &camino, &busca, &k);
     }
     let (codigo, tipo, cuerpo) = match (r.method(), camino.as_str()) {
         _ if !vale => (403, "text/html; charset=utf-8", "<meta name=viewport content='width=device-width'><p style='font:18px sans-serif;padding:24px'>Vuelve a escanear el código desde Rumbix.".as_bytes().to_vec()),
-        (Method::Get, "/") => (200, "text/html; charset=utf-8", include_bytes!("../movil.html").to_vec()),
+        (Method::Get, "/") => (200, "text/html; charset=utf-8", pagina(include_str!("../movil.html"))),
         (Method::Get, "/icono.png") => (200, "image/png", include_bytes!("../icons/icon.png").to_vec()),
         (Method::Get, "/estado") => (200, "application/json", crate::estado_de(app).to_string().into_bytes()),
         (Method::Get, "/biblioteca") => (200, "application/json", crate::biblioteca_de(app).to_string().into_bytes()),
@@ -174,6 +183,11 @@ fn atender(app: &App, mut r: tiny_http::Request) {
             let ruta = campo("n").parse::<usize>().ok().and_then(|n| app.dj.lock().unwrap().biblioteca.get(n).map(|c| c.ruta.clone()));
             let v = ruta.map(|r| crate::caratula_de(app, &r)).unwrap_or_default();
             (if v.is_empty() { 404 } else { 200 }, "image/jpeg", v)
+        }
+        (Method::Get, "/mini") => {
+            let n = campo("n").parse::<usize>().ok();
+            let v = n.and_then(|n| app.dj.lock().unwrap().biblioteca.get(n).map(|c| c.a.onda.clone())).unwrap_or_default();
+            (200, "application/json", json!(v).to_string().into_bytes())
         }
         (Method::Post, "/orden") => {
             let mut t = String::new();
@@ -194,10 +208,14 @@ fn atender(app: &App, mut r: tiny_http::Request) {
     responder(r, codigo, tipo, cuerpo);
 }
 
+fn pagina(p: &str) -> Vec<u8> {
+    p.replace("/*ESTILO*/", include_str!("../telefono.css")).into_bytes()
+}
+
 fn responder(r: tiny_http::Request, codigo: u16, tipo: &str, cuerpo: Vec<u8>) {
     let n = cuerpo.len();
     let mut s = Response::new(tiny_http::StatusCode(codigo), vec![], Cursor::new(cuerpo), Some(n), None);
-    for (a, b) in [("Content-Type", tipo), ("Cache-Control", if tipo == "image/jpeg" { "private, max-age=86400" } else { "no-store" }), ("Referrer-Policy", "no-referrer"), ("X-Content-Type-Options", "nosniff")] {
+    for (a, b) in [("Content-Type", tipo), ("Cache-Control", if tipo == "image/jpeg" || tipo == "font/woff2" { "private, max-age=86400" } else { "no-store" }), ("Referrer-Policy", "no-referrer"), ("X-Content-Type-Options", "nosniff")] {
         s.add_header(Header::from_bytes(a, b).unwrap());
     }
     let _ = r.respond(s);
@@ -238,7 +256,7 @@ fn invitado(app: &App, mut r: tiny_http::Request, camino: &str, busca: &str, k: 
     });
     let json_ = "application/json";
     match (r.method(), camino) {
-        (Method::Get, "/p") => responder(r, 200, "text/html; charset=utf-8", include_bytes!("../pedidos.html").to_vec()),
+        (Method::Get, "/p") => responder(r, 200, "text/html; charset=utf-8", pagina(include_str!("../pedidos.html"))),
         (Method::Get, "/p/icono.png") => responder(r, 200, "image/png", include_bytes!("../icons/icon.png").to_vec()),
         (Method::Get, "/p/caratula") => {
             let id = campo("id");
@@ -256,6 +274,17 @@ fn invitado(app: &App, mut r: tiny_http::Request, camino: &str, busca: &str, k: 
                     palabras.iter().all(|p| t.contains(p))
                 };
                 let mut v: Vec<&rumbix::analisis::Cancion> = vec![];
+                // Sin escribir nada: las que más han prendido la pista y no han sonado hoy.
+                if palabras.is_empty() {
+                    let mut todas: Vec<_> = d.biblioteca.iter().filter(|c| c.falla.is_none() && d.es_de_hoy(&c.ruta) && !d.noche.sonaron.contains_key(&c.ruta)).map(|c| c.as_ref()).collect();
+                    let voto = |c: &rumbix::analisis::Cancion| { let v = d.votos(&c.ruta); v.prende as i32 - v.enfria as i32 };
+                    todas.sort_by(|a, b| voto(b).cmp(&voto(a)).then(b.a.energia.total_cmp(&a.a.energia)));
+                    for c in todas {
+                        if v.len() < 12 && !v.iter().any(|x| rumbix::sugerir::misma(x, c)) {
+                            v.push(c);
+                        }
+                    }
+                }
                 for c in d.biblioteca.iter().filter(|c| !palabras.is_empty() && c.falla.is_none() && d.es_de_hoy(&c.ruta) && hay(c)) {
                     if v.len() < 25 && !v.iter().any(|x| rumbix::sugerir::misma(x, c)) {
                         v.push(c);
